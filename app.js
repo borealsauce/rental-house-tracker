@@ -27,12 +27,17 @@ var DATA=null, MARKET='';
 var STATE_TAX={AL:0.37,GA:0.79,IN:0.76,LA:0.55,MS:0.58,MO:0.89,NC:0.66,OH:1.36,OK:0.79,TN:0.52,TX:1.40};
 var STATE_INS_PREM={AL:2944,GA:2787,IN:2006,LA:4384,MS:3212,MO:2809,NC:2730,OH:1676,OK:3820,TN:2513,TX:4037};
 var INS_DWELLING=350000;
-var ADEF={vac:6,mgmt:9,rep:7,capex:7,ins:1}; // vacancy/management/repairs/CapEx = % of rent; ins = multiplier
+var ADEF={vac:6,mgmt:9,rep:7,capex:7,ins:1,maxpb:15}; // maxpb: max payback years; blank/0 = no limit // vacancy/management/repairs/CapEx = % of rent; ins = multiplier
 var A=Object.assign({},ADEF,load('assume',{}));
 var FAV=load('favs',{})||{};   // {zpid or zillow url: 1}
 var FAVONLY=false;
 
 function stOf(r){var m=/, ([A-Z]{2})$/.exec(r.m||'');return m?m[1]:''}
+function maxpb(){var v=parseFloat(A.maxpb);return isNaN(v)||v<=0?0:v}
+function payOK(r){ // rows without rent stay visible; NOI<=0 (payback "—") or payback > max are hidden
+  var lim=maxpb();if(!lim)return true;
+  if(r.r==null||!r.p)return true;
+  var pb=payback(r);return pb!=null&&pb<=lim+1e-9}
 function favKey(r){var m=/(\d+)_zpid/.exec(r.u||'');return m?m[1]:(r.u||r.a||'')}
 function isFav(r){return !!FAV[favKey(r)]}
 function oneRule(r){return (r.r!=null&&r.p)?r.r/r.p*100:null}
@@ -128,6 +133,7 @@ function filtered(b){
   var rows=b.rows();
   if(MARKET)rows=rows.filter(function(r){return b.mk?b.mk(r).indexOf(MARKET)>=0:r.m===MARKET});
   if(FAVONLY&&!b.chart&&b.cols.indexOf(FAVCOL)>=0)rows=rows.filter(isFav);
+  if(maxpb()&&!b.chart&&b.cols.some(function(c){return c.k==='pb'}))rows=rows.filter(payOK);
   return rows;
 }
 function render(b){
@@ -207,11 +213,13 @@ fetch('data/data.json?v='+Date.now()).then(function(r){return r.json()}).then(fu
   sel.addEventListener('change',function(){MARKET=sel.value;BOXES.forEach(render)});
   $('favOnly').addEventListener('click',function(){FAVONLY=!FAVONLY;updFavBtn();BOXES.forEach(render)});
   updFavBtn();
-  var AS={Vac:'vac',Mgmt:'mgmt',Rep:'rep',Capex:'capex',Ins:'ins'};
-  function fillA(){Object.keys(AS).forEach(function(id){$('as'+id).value=A[AS[id]]})}
+  var AS={Vac:'vac',Mgmt:'mgmt',Rep:'rep',Capex:'capex',Ins:'ins',Maxpb:'maxpb'};
+  function fillA(){Object.keys(AS).forEach(function(id){var v=A[AS[id]];$('as'+id).value=(v==null)?'':v})}
   fillA();
   Object.keys(AS).forEach(function(id){$('as'+id).addEventListener('input',function(){
-    var v=parseFloat(this.value);if(isNaN(v)||v<0)return;A[AS[id]]=v;save('assume',A);BOXES.forEach(render)})});
+    var v=parseFloat(this.value);
+    if(this.value.trim()===''){if(AS[id]!=='maxpb')return;A.maxpb='';save('assume',A);BOXES.forEach(render);return}
+    if(isNaN(v)||v<0)return;A[AS[id]]=v;save('assume',A);BOXES.forEach(render)})});
   $('asReset').addEventListener('click',function(){A=Object.assign({},ADEF);save('assume',A);fillA();BOXES.forEach(render)});
   $('resetLayout').addEventListener('click',function(){
     if(window.boxdragReset)try{window.boxdragReset()}catch(e){}
