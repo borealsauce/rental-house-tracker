@@ -69,6 +69,19 @@ var BASE=function(rentLbl,yLbl){return [
  {k:'y',l:yLbl,t:'n',f:pct,c:function(r){return r.y!=null&&r.y>=10?'yhi':''}}].concat(UW,[{k:'d',l:'Days listed',t:'n',f:int}])};
 var withFav=function(cols){return [FAVCOL].concat(cols)};
 var GSO=BASE('Rent','Yield').concat([{k:'bas',l:'Rent basis',t:'s'},{k:'t',l:'Tenant',t:'s'}]);
+var TYPES=[['AUC','auction'],['TS','trustee sale'],['SS','sheriff sale'],['REO','bank-owned'],['PF','pre-foreclosure'],['FC','foreclosure, other']];
+var TYPEMEAN={};TYPES.forEach(function(t){TYPEMEAN[t[0]]=t[1]});
+function ddate(v){if(!v)return '—';var d=new Date(v+'T12:00:00');return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}
+var AUCTION=withFav([
+ {k:'ty',l:'Type',t:'s',h:function(r){return '<span class="ty ty-'+esc(r.ty)+'" title="'+esc(TYPEMEAN[r.ty]||'')+'">'+esc(r.ty)+'</span>'}},
+ {k:'m',l:'Market',t:'s'},
+ {k:'a',l:'Address',t:'s',h:addrLink},
+ {k:'ad',l:'Auction date',t:'s',f:ddate},
+ {k:'p',l:'Opening bid / Price',t:'n',f:money},
+ {k:'b',l:'Beds',t:'n',f:dec},
+ {k:'ba',l:'Baths',t:'n',f:dec},
+ {k:'s',l:'Sq ft',t:'n',f:int},
+ {k:'r',l:'Est. rent',t:'n',f:money}].concat(UW,[{k:'d',l:'Days listed',t:'n',f:int}]));
 var RANK=[
  {k:'rank',l:'Rank',t:'n',f:dec},
  {k:'m',l:'Market',t:'s'},
@@ -84,6 +97,7 @@ var BOXES=[
  {id:'charlotte',title:'Charlotte area, verified active',cols:withFav(BASE('Est. rent','Est. yield')),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.charlotte}},
  {id:'gso',title:'Greensboro / High Point',cols:withFav(GSO),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.gso}},
  {id:'zest',title:'All houses by Zillow rent estimate',cols:withFav(BASE('Est. rent','Est. yield')),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.zest}},
+ {id:'auction',title:'Auction & foreclosure houses',cols:AUCTION,sort:[{k:'ad',d:'asc'},{k:'p',d:'asc'}],rows:function(){return DATA.boxes.auction},legend:true},
  {id:'rank',title:'Market ranking: growth & appreciation',cols:RANK,sort:[{k:'rank',d:'asc'}],rows:function(){return DATA.ranking},mk:function(r){return r.fm},nocount:true},
  {id:'chart',title:'Active listings by market',chart:true}
 ];
@@ -121,6 +135,8 @@ function render(b){
   var st=S[b.id],el=document.getElementById('box-'+b.id),rows=sorted(b,filtered(b)),cs=st.order.map(function(k){return colOf(b,k)});
   var sbar=st.sorts.length?'Sort: '+st.sorts.map(function(s,i){return (i+1)+'. '+colOf(b,s.k).l+' '+(s.d==='asc'?'▲':'▼')}).join(' · '):'';
   el.querySelector('.shown').textContent=rows.length+' rows';
+  if(b.legend){var present={};b.rows().forEach(function(r){present[r.ty]=1});
+    el.querySelector('.tlegend').innerHTML=TYPES.filter(function(t){return present[t[0]]}).map(function(t){return '<b>'+t[0]+'</b> '+esc(t[1])}).join(' · ')}
   el.querySelector('.sortbar').textContent=sbar;
   var th=cs.map(function(c){var i=st.sorts.findIndex(function(s){return s.k===c.k});
     var ar=i>=0?'<span class="srt">'+(st.sorts[i].d==='asc'?'▲':'▼')+(st.sorts.length>1?(i+1):'')+'</span>':'';
@@ -169,7 +185,7 @@ function renderChart(){
 function updFavBtn(){var b=$('favOnly');b.setAttribute('aria-pressed',FAVONLY);b.classList.toggle('on',FAVONLY);b.textContent=(FAVONLY?'★':'☆')+' Favorites only'}
 function build(){
   $('boxes').innerHTML=BOXES.map(function(b){
-    return '<section class="panel" id="box-'+b.id+'"><div class="panel-head"><h2>'+esc(b.title)+'</h2><span class="shown"></span><span class="spacer"></span>'+
+    return '<section class="panel" id="box-'+b.id+'"><div class="panel-head"><h2>'+esc(b.title)+'</h2><span class="shown"></span>'+(b.legend?'<span class="tlegend"></span>':'')+'<span class="spacer"></span>'+
       (b.chart?'':'<span class="sortbar"></span><button type="button" class="btn clr" data-noboxdrag>Clear sorts</button>')+'</div>'+
       (b.chart?'<div class="chartbody"></div>':'<div class="tw"><table data-nosort data-noreorder><thead></thead><tbody></tbody></table></div>')+'</section>'}).join('');
   $('boxes').addEventListener('click',function(ev){
