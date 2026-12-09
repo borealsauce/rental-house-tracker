@@ -12,6 +12,50 @@ function spct(v){return v==null?'—':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed
 function dec(v){return v==null?'—':String(v)}
 
 var DATA=null, MARKET='';
+
+/* ---- Underwriting constants (sources in comments only) ----
+   STATE_TAX: effective property tax rate on owner-occupied housing, 2024 (% of home value).
+     Source: Tax Foundation, "Property Taxes by State and County, 2026" (Mar 16, 2026), Table 2,
+     https://taxfoundation.org/data/all/state/property-taxes-by-state-county/ (Census ACS B25082/B25090).
+   STATE_INS_PREM: estimated average annual landlord insurance premium, 2026 ($).
+     Source: RentalRealEstate.com, "2026 Landlord Insurance Cost Data by State"
+     (built from NAIC HO-3 state premium data + 25% landlord adjustment),
+     https://rentalrealestate.com/data/landlord-insurance-cost/
+   INS_DWELLING: that page states its state averages "reflect policies clustered in the $300,000 to $400,000
+     dwelling range"; midpoint $350,000 used to turn the premium into a rate (% of value).
+   Insurance rate = STATE_INS_PREM / INS_DWELLING. */
+var STATE_TAX={AL:0.37,GA:0.79,IN:0.76,LA:0.55,MS:0.58,MO:0.89,NC:0.66,OH:1.36,OK:0.79,TN:0.52,TX:1.40};
+var STATE_INS_PREM={AL:2944,GA:2787,IN:2006,LA:4384,MS:3212,MO:2809,NC:2730,OH:1676,OK:3820,TN:2513,TX:4037};
+var INS_DWELLING=350000;
+var ADEF={vac:6,mgmt:9,rep:7,capex:7,ins:1}; // vacancy/management/repairs/CapEx = % of rent; ins = multiplier
+var A=Object.assign({},ADEF,load('assume',{}));
+var FAV=load('favs',{})||{};   // {zpid or zillow url: 1}
+var FAVONLY=false;
+
+function stOf(r){var m=/, ([A-Z]{2})$/.exec(r.m||'');return m?m[1]:''}
+function favKey(r){var m=/(\d+)_zpid/.exec(r.u||'');return m?m[1]:(r.u||r.a||'')}
+function isFav(r){return !!FAV[favKey(r)]}
+function oneRule(r){return (r.r!=null&&r.p)?r.r/r.p*100:null}
+function noi(r){
+  if(r.r==null||!r.p)return null;
+  var g=r.r*12, st=stOf(r);
+  var ops=g*(A.vac+A.mgmt+A.rep+A.capex)/100;
+  var tax=r.p*(STATE_TAX[st]||0)/100;
+  var ins=r.p*(STATE_INS_PREM[st]||0)/INS_DWELLING*A.ins;
+  return g-ops-tax-ins;
+}
+function capRate(r){var n=noi(r);return n==null?null:n/r.p*100}
+function payback(r){var n=noi(r);return n==null||n<=0?null:r.p/n}
+function pct2(v){return v==null?'—':v.toFixed(2)+'%'}
+function dec1(v){return v==null?'—':v.toFixed(1)}
+
+var FAVCOL={k:'fav',l:'★',t:'n',v:function(r){return isFav(r)?1:0},
+  h:function(r){var f=isFav(r);return '<button type="button" class="fav'+(f?' on':'')+'" data-fav="'+esc(favKey(r))+'" aria-pressed="'+f+'" aria-label="Favorite">'+(f?'★':'☆')+'</button>'}};
+var UW=[
+ {k:'one',l:'1% Rule',t:'n',f:pct2,v:oneRule,c:function(r){var v=oneRule(r);return v==null?'':v>=1?'pos':'neg'}},
+ {k:'noi',l:'Est. NOI',t:'n',f:money,v:noi,c:function(r){var v=noi(r);return v!=null&&v<0?'neg':''}},
+ {k:'cap',l:'Cap rate',t:'n',f:pct2,v:capRate,c:function(r){var v=capRate(r);return v!=null&&v<0?'neg':''}},
+ {k:'pb',l:'Payback (yrs)',t:'n',f:dec1,v:payback}];
 var addrLink=function(r){return '<a href="'+esc(r.u)+'" target="_blank" rel="noopener">'+esc(r.a)+'</a>'};
 
 var BASE=function(rentLbl,yLbl){return [
@@ -22,8 +66,8 @@ var BASE=function(rentLbl,yLbl){return [
  {k:'ba',l:'Baths',t:'n',f:dec},
  {k:'s',l:'Sq ft',t:'n',f:int},
  {k:'r',l:rentLbl,t:'n',f:money},
- {k:'y',l:yLbl,t:'n',f:pct,c:function(r){return r.y!=null&&r.y>=10?'yhi':''}},
- {k:'d',l:'Days listed',t:'n',f:int}]};
+ {k:'y',l:yLbl,t:'n',f:pct,c:function(r){return r.y!=null&&r.y>=10?'yhi':''}}].concat(UW,[{k:'d',l:'Days listed',t:'n',f:int}])};
+var withFav=function(cols){return [FAVCOL].concat(cols)};
 var GSO=BASE('Rent','Yield').concat([{k:'bas',l:'Rent basis',t:'s'},{k:'t',l:'Tenant',t:'s'}]);
 var RANK=[
  {k:'rank',l:'Rank',t:'n',f:dec},
@@ -35,11 +79,11 @@ var RANK=[
  {k:'rent',l:'Rent YoY',t:'n',f:spct,c:function(r){return r.rent>0?'pos':r.rent<0?'neg':''}},
  {k:'links',l:'Zillow search',t:'s',h:function(r){return r.links.map(function(x){return '<a href="'+esc(x[1])+'" target="_blank" rel="noopener">'+esc(x[0])+'</a>'}).join(' · ')},v:function(r){return r.links[0][0]}}];
 var BOXES=[
- {id:'stated',title:'Tenant-occupied houses, stated rent',cols:BASE('Rent','Yield'),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.stated}},
- {id:'norent',title:'Tenant noted, no stated rent',cols:BASE('Est. rent','Est. yield'),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.norent}},
- {id:'charlotte',title:'Charlotte area, verified active',cols:BASE('Est. rent','Est. yield'),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.charlotte}},
- {id:'gso',title:'Greensboro / High Point',cols:GSO,sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.gso}},
- {id:'zest',title:'All houses by Zillow rent estimate',cols:BASE('Est. rent','Est. yield'),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.zest}},
+ {id:'stated',title:'Tenant-occupied houses, stated rent',cols:withFav(BASE('Rent','Yield')),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.stated}},
+ {id:'norent',title:'Tenant noted, no stated rent',cols:withFav(BASE('Est. rent','Est. yield')),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.norent}},
+ {id:'charlotte',title:'Charlotte area, verified active',cols:withFav(BASE('Est. rent','Est. yield')),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.charlotte}},
+ {id:'gso',title:'Greensboro / High Point',cols:withFav(GSO),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.gso}},
+ {id:'zest',title:'All houses by Zillow rent estimate',cols:withFav(BASE('Est. rent','Est. yield')),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.zest}},
  {id:'rank',title:'Market ranking: growth & appreciation',cols:RANK,sort:[{k:'rank',d:'asc'}],rows:function(){return DATA.ranking},mk:function(r){return r.fm},nocount:true},
  {id:'chart',title:'Active listings by market',chart:true}
 ];
@@ -48,7 +92,11 @@ function init(b){
   if(b.chart)return;
   S[b.id]={sorts:load('sorts.'+b.id,b.sort),widths:load('w.'+b.id,{}),order:load('ord.'+b.id,null)};
   var keys=b.cols.map(function(c){return c.k}), o=S[b.id].order;
-  if(!o||o.length!==keys.length||keys.some(function(k){return o.indexOf(k)<0}))S[b.id].order=keys.slice();
+  // Keep a saved column order, but slot any newly added columns in at their default position.
+  if(o&&o.length){o=o.filter(function(k){return keys.indexOf(k)>=0});
+    keys.forEach(function(k,di){if(o.indexOf(k)<0){var at=o.length;for(var j=di-1;j>=0;j--){var pi=o.indexOf(keys[j]);if(pi>=0){at=pi+1;break}}if(di===0)at=0;o.splice(at,0,k)}});
+    S[b.id].order=o}
+  else S[b.id].order=keys.slice();
 }
 function colOf(b,k){return b.cols.filter(function(c){return c.k===k})[0]}
 function cmpv(c,r){var v=c.v?c.v(r):r[c.k];return v}
@@ -63,8 +111,10 @@ function sorted(b,rows){
   return list;
 }
 function filtered(b){
-  var rows=b.rows();if(!MARKET)return rows;
-  return rows.filter(function(r){return b.mk?b.mk(r).indexOf(MARKET)>=0:r.m===MARKET});
+  var rows=b.rows();
+  if(MARKET)rows=rows.filter(function(r){return b.mk?b.mk(r).indexOf(MARKET)>=0:r.m===MARKET});
+  if(FAVONLY&&!b.chart&&b.cols.indexOf(FAVCOL)>=0)rows=rows.filter(isFav);
+  return rows;
 }
 function render(b){
   if(b.chart)return renderChart();
@@ -75,11 +125,11 @@ function render(b){
   var th=cs.map(function(c){var i=st.sorts.findIndex(function(s){return s.k===c.k});
     var ar=i>=0?'<span class="srt">'+(st.sorts[i].d==='asc'?'▲':'▼')+(st.sorts.length>1?(i+1):'')+'</span>':'';
     var w=st.widths[c.k],sty=w?' style="width:'+w+'px;min-width:'+w+'px;max-width:'+w+'px"':'';
-    return '<th data-k="'+c.k+'" class="'+(c.t==='n'?'num':'')+'"'+sty+' title="Click to sort · Shift-click to add a sort · drag to move"><span class="th-label" draggable="true">'+esc(c.l)+'</span>'+ar+'<span class="col-resizer"></span></th>'}).join('');
+    return '<th data-k="'+c.k+'" class="'+(c.t==='n'?'num ':'')+(c.k==='fav'?'favcol':'')+'"'+sty+' title="Click to sort · Shift-click to add a sort · drag to move"><span class="th-label" draggable="true">'+esc(c.l)+'</span>'+ar+'<span class="col-resizer"></span></th>'}).join('');
   var tb=rows.map(function(r){return '<tr>'+cs.map(function(c){
-    var v=r[c.k],h=c.h?c.h(r):esc(c.f?c.f(v):(v==null||v===''?'—':v)),cls=[c.t==='n'?'num':'',c.c?c.c(r):''].filter(Boolean).join(' ');
+    var v=cmpv(c,r),h=c.h?c.h(r):esc(c.f?c.f(v):(v==null||v===''?'—':v)),cls=[c.t==='n'?'num':'',c.c?c.c(r):''].filter(Boolean).join(' ');
     var w=st.widths[c.k],sty=w?' style="max-width:'+w+'px"':'';
-    return '<td'+(cls?' class="'+cls+'"':'')+sty+'>'+h+'</td>'}).join('')+'</tr>'}).join('');
+    return '<td'+(cls||c.k==='fav'?' class="'+(cls+(c.k==='fav'?(cls?' ':'')+'favcol':''))+'"':'')+sty+'>'+h+'</td>'}).join('')+'</tr>'}).join('');
   el.querySelector('thead').innerHTML='<tr>'+th+'</tr>';
   el.querySelector('tbody').innerHTML=tb||'<tr><td colspan="'+cs.length+'" class="empty">No rows</td></tr>';
   bindHead(b,el);
@@ -96,7 +146,7 @@ function bindHead(b,el){
       save('sorts.'+b.id,st.sorts);render(b)});
     th.querySelector('.col-resizer').addEventListener('pointerdown',function(ev){
       ev.preventDefault();ev.stopPropagation();var sx=ev.clientX,sw=th.getBoundingClientRect().width;
-      var mv=function(e){var w=Math.max(50,Math.round(sw+e.clientX-sx));st.widths[key]=w;th.style.width=th.style.minWidth=th.style.maxWidth=w+'px'};
+      var mv=function(e){var w=Math.max(key==='fav'?34:50,Math.round(sw+e.clientX-sx));st.widths[key]=w;th.style.width=th.style.minWidth=th.style.maxWidth=w+'px'};
       var up=function(){window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);save('w.'+b.id,st.widths);render(b)};
       window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up)});
     th.querySelector('.th-label').addEventListener('dragstart',function(e){
@@ -116,11 +166,19 @@ function renderChart(){
    rows.map(function(c){var t=c.stated+c.tenant+c.zest;
     return '<div class="crow"><div>'+esc(c.m)+'</div><div class="bar" title="'+t+'"><span class="s1" style="width:'+(c.stated/mx*100)+'%"></span><span class="s2" style="width:'+(c.tenant/mx*100)+'%"></span><span class="s3" style="width:'+(c.zest/mx*100)+'%"></span></div><div class="n">'+t+'</div></div>'}).join('')+'</div>';
 }
+function updFavBtn(){var b=$('favOnly');b.setAttribute('aria-pressed',FAVONLY);b.classList.toggle('on',FAVONLY);b.textContent=(FAVONLY?'★':'☆')+' Favorites only'}
 function build(){
   $('boxes').innerHTML=BOXES.map(function(b){
     return '<section class="panel" id="box-'+b.id+'"><div class="panel-head"><h2>'+esc(b.title)+'</h2><span class="shown"></span><span class="spacer"></span>'+
       (b.chart?'':'<span class="sortbar"></span><button type="button" class="btn clr" data-noboxdrag>Clear sorts</button>')+'</div>'+
       (b.chart?'<div class="chartbody"></div>':'<div class="tw"><table data-nosort data-noreorder><thead></thead><tbody></tbody></table></div>')+'</section>'}).join('');
+  $('boxes').addEventListener('click',function(ev){
+    var btn=ev.target.closest&&ev.target.closest('button.fav');if(!btn)return;
+    ev.preventDefault();ev.stopPropagation();
+    var k=btn.dataset.fav;if(FAV[k])delete FAV[k];else FAV[k]=1;save('favs',FAV);
+    if(FAVONLY){BOXES.forEach(render);updFavBtn()}
+    else{[].forEach.call(document.querySelectorAll('button.fav'),function(x){if(x.dataset.fav===k){var f=!!FAV[k];x.classList.toggle('on',f);x.setAttribute('aria-pressed',f);x.textContent=f?'★':'☆'}})}
+  });
   BOXES.forEach(function(b){init(b);
     var c=document.querySelector('#box-'+b.id+' .clr');
     if(c)c.addEventListener('click',function(){S[b.id].sorts=[];save('sorts.'+b.id,[]);render(b)})});
@@ -131,6 +189,14 @@ fetch('data/data.json?v='+Date.now()).then(function(r){return r.json()}).then(fu
   $('asof').textContent='Updated '+new Date(d.asof+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
   var sel=$('market');d.markets.forEach(function(m){var o=document.createElement('option');o.value=m;o.textContent=m;sel.appendChild(o)});
   sel.addEventListener('change',function(){MARKET=sel.value;BOXES.forEach(render)});
+  $('favOnly').addEventListener('click',function(){FAVONLY=!FAVONLY;updFavBtn();BOXES.forEach(render)});
+  updFavBtn();
+  var AS={Vac:'vac',Mgmt:'mgmt',Rep:'rep',Capex:'capex',Ins:'ins'};
+  function fillA(){Object.keys(AS).forEach(function(id){$('as'+id).value=A[AS[id]]})}
+  fillA();
+  Object.keys(AS).forEach(function(id){$('as'+id).addEventListener('input',function(){
+    var v=parseFloat(this.value);if(isNaN(v)||v<0)return;A[AS[id]]=v;save('assume',A);BOXES.forEach(render)})});
+  $('asReset').addEventListener('click',function(){A=Object.assign({},ADEF);save('assume',A);fillA();BOXES.forEach(render)});
   $('resetLayout').addEventListener('click',function(){
     if(window.boxdragReset)try{window.boxdragReset()}catch(e){}
     BOXES.forEach(function(b){if(b.chart)return;['w.','ord.'].forEach(function(p){try{localStorage.removeItem(LSP+p+b.id)}catch(e){}});init(b);S[b.id].widths={};S[b.id].order=b.cols.map(function(c){return c.k})});

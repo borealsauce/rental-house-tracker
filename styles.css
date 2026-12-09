@@ -42,3 +42,14 @@ td.pos{color:var(--good)}td.neg{color:var(--bad)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 .empty{padding:14px;color:var(--muted);font-size:13px}
 @media(max-width:700px){.top,main{padding-left:12px;padding-right:12px}.crow{grid-template-columns:110px 1fr 38px}}
+th.favcol,td.favcol{width:36px;min-width:34px;text-align:center;padding-left:4px;padding-right:8px}
+th.favcol .th-label{font-size:15px;letter-spacing:0}
+button.fav{background:none;border:0;padding:0 2px;font-size:18px;line-height:1;cursor:pointer;color:var(--muted)}
+button.fav:hover{color:var(--gold-2)}
+button.fav.on{color:#f2c14e}
+.btn.favonly.on{border-color:var(--gold);color:#f2c14e}
+.assume{max-width:1400px;margin:10px auto 0;padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;background:var(--bg-2);border:1px solid var(--line);border-radius:var(--radius)}
+.assume h2{font-family:"Instrument Serif",Georgia,serif;font-weight:400;font-size:22px;margin:0 8px 0 0}
+.assume label{display:flex;gap:6px;align-items:center;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:650}
+.assume input{width:72px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;font-size:13px}
+@media(max-width:700px){.assume{margin-left:12px;margin-right:12px}}

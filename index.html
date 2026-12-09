@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,650;0,9..40,700&amp;family=Instrument+Serif:ital@0;1&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
   <header class="top">
@@ -20,14 +20,25 @@
       <label class="mkt">Market
         <select id="market"><option value="">All markets</option></select>
       </label>
+      <button type="button" class="btn favonly" id="favOnly" aria-pressed="false">☆ Favorites only</button>
       <button type="button" class="btn" id="resetLayout">Reset layout</button>
       <div class="meta" id="asof"></div>
     </div>
   </header>
 
+  <section class="assume" id="assume" data-noboxdrag aria-label="Assumptions">
+    <h2>Assumptions</h2>
+    <label>Vacancy %<input type="number" id="asVac" min="0" max="100" step="0.5" inputmode="decimal"></label>
+    <label>Management %<input type="number" id="asMgmt" min="0" max="100" step="0.5" inputmode="decimal"></label>
+    <label>Repairs %<input type="number" id="asRep" min="0" max="100" step="0.5" inputmode="decimal"></label>
+    <label>CapEx %<input type="number" id="asCapex" min="0" max="100" step="0.5" inputmode="decimal"></label>
+    <label>Insurance ×<input type="number" id="asIns" min="0" step="0.05" inputmode="decimal"></label>
+    <button type="button" class="btn" id="asReset">Reset to defaults</button>
+  </section>
+
   <main id="boxes" data-boxdrag></main>
 
-  <script src="app.js?v=1"></script>
+  <script src="app.js?v=2"></script>
 <!--SORTABLE-START--><script>
 /* Shared sortable tables (Grok Bot trackers). Click any header: asc/desc toggle with ▲/▼.
    Works on dynamically rendered tables via event delegation. Totals (tfoot, .total/.ft/.tot rows,
