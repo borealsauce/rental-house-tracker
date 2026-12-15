@@ -27,6 +27,8 @@ var DATA=null, MARKET='';
 var STATE_TAX={AL:0.37,GA:0.79,IN:0.76,LA:0.55,MS:0.58,MO:0.89,NC:0.66,OH:1.36,OK:0.79,TN:0.52,TX:1.40};
 var STATE_INS_PREM={AL:2944,GA:2787,IN:2006,LA:4384,MS:3212,MO:2809,NC:2730,OH:1676,OK:3820,TN:2513,TX:4037};
 var INS_DWELLING=350000;
+/* MARKET_TAX: county effective rate where the user asked for a county rate. Buncombe County, NC 0.57% (Tax Foundation, Property Taxes by State and County, 2026, Table 1, 2024). */
+var MARKET_TAX={'Asheville, NC':0.57};
 var ADEF={vac:6,mgmt:9,rep:7,capex:7,ins:1,maxpb:15}; // maxpb: max payback years; blank/0 = no limit // vacancy/management/repairs/CapEx = % of rent; ins = multiplier
 var A=Object.assign({},ADEF,load('assume',{}));
 var VOTES=load('votes',null);   // {zpid or zillow url: 1 (thumbs up) | -1 (thumbs down)}; replaces rht.favs (stars)
@@ -50,7 +52,7 @@ function noi(r){
   if(r.r==null||!r.p)return null;
   var g=r.r*12, st=stOf(r);
   var ops=g*(A.vac+A.mgmt+A.rep+A.capex)/100;
-  var tax=r.p*(STATE_TAX[st]||0)/100;
+  var tax=r.p*(MARKET_TAX[r.m]!=null?MARKET_TAX[r.m]:(STATE_TAX[st]||0))/100;
   var ins=r.p*(STATE_INS_PREM[st]||0)/INS_DWELLING*A.ins;
   return g-ops-tax-ins;
 }
