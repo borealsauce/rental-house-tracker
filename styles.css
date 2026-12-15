@@ -77,7 +77,7 @@ button.vote.down.on{filter:drop-shadow(0 0 3px rgba(196,92,74,.9))}
 .comps-btn{font:inherit;color:var(--accent,#2563eb);background:none;border:1px solid var(--line);border-radius:6px;padding:1px 7px;cursor:pointer;white-space:nowrap}
 .comps-btn.open{font-weight:700}
 tr.comp-detail>td{padding:6px 8px;background:rgba(127,127,127,.06);max-width:none;overflow:visible;white-space:normal}
-.cd-wrap{overflow-x:auto;max-width:calc(100vw - 48px);display:inline-block;vertical-align:top;margin:2px 12px 2px 0}
+.cd-wrap{overflow-x:auto;max-width:calc(100vw - 48px);display:inline-block;vertical-align:top;margin:2px 12px 2px 0;position:sticky;left:8px}
 .cd-table{width:auto;border:1px solid var(--line);border-radius:6px}
 .cd-table th{cursor:pointer;font-size:12px;position:static}
 .cd-table th,.cd-table td{padding:4px 8px}
