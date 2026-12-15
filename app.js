@@ -309,7 +309,7 @@ function render(b){
 }
 function bindHead(b,el){
   var st=S[b.id],table=el.querySelector('table'),dragKey=null;
-  [].forEach.call(table.querySelectorAll('thead th'),function(th){
+  [].forEach.call(table.querySelectorAll(':scope > thead > tr > th'),function(th){
     var key=th.dataset.k;
     th.addEventListener('click',function(ev){
       if(ev.target.closest('.col-resizer'))return;
