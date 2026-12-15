@@ -29,8 +29,12 @@ var STATE_INS_PREM={AL:2944,GA:2787,IN:2006,LA:4384,MS:3212,MO:2809,NC:2730,OH:1
 var INS_DWELLING=350000;
 var ADEF={vac:6,mgmt:9,rep:7,capex:7,ins:1,maxpb:15}; // maxpb: max payback years; blank/0 = no limit // vacancy/management/repairs/CapEx = % of rent; ins = multiplier
 var A=Object.assign({},ADEF,load('assume',{}));
-var FAV=load('favs',{})||{};   // {zpid or zillow url: 1}
-var FAVONLY=false;
+var VOTES=load('votes',null);   // {zpid or zillow url: 1 (thumbs up) | -1 (thumbs down)}; replaces rht.favs (stars)
+if(!VOTES||typeof VOTES!=='object'){ // migrate old starred listings to thumbs up
+  VOTES={};var OLDF=load('favs',{})||{};
+  Object.keys(OLDF).forEach(function(k){if(OLDF[k])VOTES[k]=1});
+  save('votes',VOTES)}
+var VFILT='';   // '' all | 'up' liked | 'notdown' not disliked | 'down' disliked
 
 function stOf(r){var m=/, ([A-Z]{2})$/.exec(r.m||'');return m?m[1]:''}
 function maxpb(){var v=parseFloat(A.maxpb);return isNaN(v)||v<=0?0:v}
@@ -39,7 +43,8 @@ function payOK(r){ // rows without rent stay visible; NOI<=0 (payback "—") or 
   if(r.r==null||!r.p)return true;
   var pb=payback(r);return pb!=null&&pb<=lim+1e-9}
 function favKey(r){var m=/(\d+)_zpid/.exec(r.u||'');return m?m[1]:(r.u||r.a||'')}
-function isFav(r){return !!FAV[favKey(r)]}
+function voteOf(r){var v=VOTES[favKey(r)];return v===1?1:v===-1?-1:0}
+function voteOK(r){var v=voteOf(r);return VFILT==='up'?v===1:VFILT==='down'?v===-1:VFILT==='notdown'?v!==-1:true}
 function oneRule(r){return (r.r!=null&&r.p)?r.r/r.p*100:null}
 function noi(r){
   if(r.r==null||!r.p)return null;
@@ -54,8 +59,10 @@ function payback(r){var n=noi(r);return n==null||n<=0?null:r.p/n}
 function pct2(v){return v==null?'—':v.toFixed(2)+'%'}
 function dec1(v){return v==null?'—':v.toFixed(1)}
 
-var FAVCOL={k:'fav',l:'★',t:'n',v:function(r){return isFav(r)?1:0},
-  h:function(r){var f=isFav(r);return '<button type="button" class="fav'+(f?' on':'')+'" data-fav="'+esc(favKey(r))+'" aria-pressed="'+f+'" aria-label="Favorite">'+(f?'★':'☆')+'</button>'}};
+var FAVCOL={k:'fav',l:'👍👎',t:'n',v:function(r){return voteOf(r)},
+  h:function(r){var v=voteOf(r),k=esc(favKey(r));
+    return '<span class="votes"><button type="button" class="vote up'+(v===1?' on':'')+'" data-vote="'+k+'" data-v="1" aria-pressed="'+(v===1)+'" aria-label="Thumbs up" title="Thumbs up">👍</button>'+
+      '<button type="button" class="vote down'+(v===-1?' on':'')+'" data-vote="'+k+'" data-v="-1" aria-pressed="'+(v===-1)+'" aria-label="Thumbs down" title="Thumbs down">👎</button></span>'}};
 var UW=[
  {k:'one',l:'1% Rule',t:'n',f:pct2,v:oneRule,c:function(r){var v=oneRule(r);return v==null?'':v>=1?'pos':'neg'}},
  {k:'noi',l:'Est. NOI',t:'n',f:money,v:noi,c:function(r){var v=noi(r);return v!=null&&v<0?'neg':''}},
@@ -110,6 +117,7 @@ var S={}; // per-box state
 function init(b){
   if(b.chart)return;
   S[b.id]={sorts:load('sorts.'+b.id,b.sort),widths:load('w.'+b.id,{}),order:load('ord.'+b.id,null)};
+  if(S[b.id].widths.fav&&S[b.id].widths.fav<60){S[b.id].widths.fav=68;save('w.'+b.id,S[b.id].widths)}   // old star column width -> fits both thumbs
   var keys=b.cols.map(function(c){return c.k}), o=S[b.id].order;
   // Keep a saved column order, but slot any newly added columns in at their default position.
   if(o&&o.length){o=o.filter(function(k){return keys.indexOf(k)>=0});
@@ -132,7 +140,7 @@ function sorted(b,rows){
 function filtered(b){
   var rows=b.rows();
   if(MARKET)rows=rows.filter(function(r){return b.mk?b.mk(r).indexOf(MARKET)>=0:r.m===MARKET});
-  if(FAVONLY&&!b.chart&&b.cols.indexOf(FAVCOL)>=0)rows=rows.filter(isFav);
+  if(VFILT&&!b.chart&&b.cols.indexOf(FAVCOL)>=0)rows=rows.filter(voteOK);
   if(maxpb()&&!b.chart&&b.cols.some(function(c){return c.k==='pb'}))rows=rows.filter(payOK);
   return rows;
 }
@@ -168,7 +176,7 @@ function bindHead(b,el){
       save('sorts.'+b.id,st.sorts);render(b)});
     th.querySelector('.col-resizer').addEventListener('pointerdown',function(ev){
       ev.preventDefault();ev.stopPropagation();var sx=ev.clientX,sw=th.getBoundingClientRect().width;
-      var mv=function(e){var w=Math.max(key==='fav'?34:50,Math.round(sw+e.clientX-sx));st.widths[key]=w;th.style.width=th.style.minWidth=th.style.maxWidth=w+'px'};
+      var mv=function(e){var w=Math.max(key==='fav'?60:50,Math.round(sw+e.clientX-sx));st.widths[key]=w;th.style.width=th.style.minWidth=th.style.maxWidth=w+'px'};
       var up=function(){window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);save('w.'+b.id,st.widths);render(b)};
       window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up)});
     th.querySelector('.th-label').addEventListener('dragstart',function(e){
@@ -188,18 +196,21 @@ function renderChart(){
    rows.map(function(c){var t=c.stated+c.tenant+c.zest;
     return '<div class="crow"><div>'+esc(c.m)+'</div><div class="bar" title="'+t+'"><span class="s1" style="width:'+(c.stated/mx*100)+'%"></span><span class="s2" style="width:'+(c.tenant/mx*100)+'%"></span><span class="s3" style="width:'+(c.zest/mx*100)+'%"></span></div><div class="n">'+t+'</div></div>'}).join('')+'</div>';
 }
-function updFavBtn(){var b=$('favOnly');b.setAttribute('aria-pressed',FAVONLY);b.classList.toggle('on',FAVONLY);b.textContent=(FAVONLY?'★':'☆')+' Favorites only'}
+function updVoteBtns(el,k){[].forEach.call(el.querySelectorAll('button.vote'),function(x){if(x.dataset.vote===k){var on=(VOTES[k]||0)===+x.dataset.v;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)}})}
 function build(){
   $('boxes').innerHTML=BOXES.map(function(b){
     return '<section class="panel" id="box-'+b.id+'"><div class="panel-head"><h2>'+esc(b.title)+'</h2><span class="shown"></span>'+(b.legend?'<span class="tlegend"></span>':'')+'<span class="spacer"></span>'+
       (b.chart?'':'<span class="sortbar"></span><button type="button" class="btn clr" data-noboxdrag>Clear sorts</button>')+'</div>'+
       (b.chart?'<div class="chartbody"></div>':'<div class="tw"><table data-nosort data-noreorder><thead></thead><tbody></tbody></table></div>')+'</section>'}).join('');
   $('boxes').addEventListener('click',function(ev){
-    var btn=ev.target.closest&&ev.target.closest('button.fav');if(!btn)return;
+    var btn=ev.target.closest&&ev.target.closest('button.vote');if(!btn)return;
     ev.preventDefault();ev.stopPropagation();
-    var k=btn.dataset.fav;if(FAV[k])delete FAV[k];else FAV[k]=1;save('favs',FAV);
-    if(FAVONLY){BOXES.forEach(render);updFavBtn()}
-    else{[].forEach.call(document.querySelectorAll('button.fav'),function(x){if(x.dataset.fav===k){var f=!!FAV[k];x.classList.toggle('on',f);x.setAttribute('aria-pressed',f);x.textContent=f?'★':'☆'}})}
+    var k=btn.dataset.vote,v=+btn.dataset.v;
+    if(VOTES[k]===v)delete VOTES[k];else VOTES[k]=v;
+    save('votes',VOTES);
+    // re-render when a vote filter or a sort on the vote column is active, otherwise just repaint the buttons
+    var sortedByVote=BOXES.some(function(b){return S[b.id]&&S[b.id].sorts.some(function(x){return x.k==='fav'})});
+    if(VFILT||sortedByVote)BOXES.forEach(render);else updVoteBtns(document,k);
   });
   BOXES.forEach(function(b){init(b);
     var c=document.querySelector('#box-'+b.id+' .clr');
@@ -211,8 +222,7 @@ fetch('data/data.json?v='+Date.now()).then(function(r){return r.json()}).then(fu
   $('asof').textContent='Updated '+new Date(d.asof+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
   var sel=$('market');d.markets.forEach(function(m){var o=document.createElement('option');o.value=m;o.textContent=m;sel.appendChild(o)});
   sel.addEventListener('change',function(){MARKET=sel.value;BOXES.forEach(render)});
-  $('favOnly').addEventListener('click',function(){FAVONLY=!FAVONLY;updFavBtn();BOXES.forEach(render)});
-  updFavBtn();
+  $('voteFilter').addEventListener('change',function(){VFILT=this.value;BOXES.forEach(render)});
   var AS={Vac:'vac',Mgmt:'mgmt',Rep:'rep',Capex:'capex',Ins:'ins',Maxpb:'maxpb'};
   function fillA(){Object.keys(AS).forEach(function(id){var v=A[AS[id]];$('as'+id).value=(v==null)?'':v})}
   fillA();
