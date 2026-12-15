@@ -80,6 +80,9 @@ var BASE=function(rentLbl,yLbl){return [
  {k:'r',l:rentLbl,t:'n',f:money},
  {k:'y',l:yLbl,t:'n',f:pct,c:function(r){return r.y!=null&&r.y>=10?'yhi':''}}].concat(UW,[{k:'d',l:'Days listed',t:'n',f:int}])};
 var withFav=function(cols){return [FAVCOL].concat(cols)};
+var S8COL={k:'s8',l:'Section 8',t:'s',h:function(r){return r.s8==='Yes'||r.s8==='No'?r.s8:''}};
+// Section 8 goes right after the Tenant column when a table has one, otherwise at the end.
+var withS8=function(cols){var i=cols.findIndex(function(c){return c.k==='t'});var o=cols.slice();o.splice(i>=0?i+1:o.length,0,S8COL);return o};
 var GSO=BASE('Rent','Yield').concat([{k:'bas',l:'Rent basis',t:'s'},{k:'t',l:'Tenant',t:'s'}]);
 var TYPES=[['AUC','auction'],['TS','trustee sale'],['SS','sheriff sale'],['REO','bank-owned'],['PF','pre-foreclosure'],['FC','foreclosure, other']];
 var TYPEMEAN={};TYPES.forEach(function(t){TYPEMEAN[t[0]]=t[1]});
@@ -104,12 +107,12 @@ var RANK=[
  {k:'rent',l:'Rent YoY',t:'n',f:spct,c:function(r){return r.rent>0?'pos':r.rent<0?'neg':''}},
  {k:'links',l:'Zillow search',t:'s',h:function(r){return r.links.map(function(x){return '<a href="'+esc(x[1])+'" target="_blank" rel="noopener">'+esc(x[0])+'</a>'}).join(' · ')},v:function(r){return r.links[0][0]}}];
 var BOXES=[
- {id:'stated',title:'Tenant-occupied houses, stated rent',cols:withFav(BASE('Rent','Yield')),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.stated}},
- {id:'norent',title:'Tenant noted, no stated rent',cols:withFav(BASE('Est. rent','Est. yield')),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.norent}},
- {id:'charlotte',title:'Charlotte area, verified active',cols:withFav(BASE('Est. rent','Est. yield')),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.charlotte}},
- {id:'gso',title:'Greensboro / High Point',cols:withFav(GSO),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.gso}},
- {id:'zest',title:'All houses by Zillow rent estimate',cols:withFav(BASE('Est. rent','Est. yield')),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.zest}},
- {id:'auction',title:'Auction & foreclosure houses',cols:AUCTION,sort:[{k:'ad',d:'asc'},{k:'p',d:'asc'}],rows:function(){return DATA.boxes.auction},legend:true},
+ {id:'stated',title:'Tenant-occupied houses, stated rent',cols:withS8(withFav(BASE('Rent','Yield'))),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.stated}},
+ {id:'norent',title:'Tenant noted, no stated rent',cols:withS8(withFav(BASE('Est. rent','Est. yield'))),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.norent}},
+ {id:'charlotte',title:'Charlotte area, verified active',cols:withS8(withFav(BASE('Est. rent','Est. yield'))),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.charlotte}},
+ {id:'gso',title:'Greensboro / High Point',cols:withS8(withFav(GSO)),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.gso}},
+ {id:'zest',title:'All houses by Zillow rent estimate',cols:withS8(withFav(BASE('Est. rent','Est. yield'))),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.zest}},
+ {id:'auction',title:'Auction & foreclosure houses',cols:withS8(AUCTION),sort:[{k:'ad',d:'asc'},{k:'p',d:'asc'}],rows:function(){return DATA.boxes.auction},legend:true},
  {id:'rank',title:'Market ranking: growth & appreciation',cols:RANK,sort:[{k:'rank',d:'asc'}],rows:function(){return DATA.ranking},mk:function(r){return r.fm},nocount:true},
  {id:'chart',title:'Active listings by market',chart:true}
 ];
