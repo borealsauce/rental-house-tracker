@@ -67,3 +67,10 @@ button.vote.down.on{filter:drop-shadow(0 0 3px rgba(196,92,74,.9))}
 .rent-edit:hover,.rent-edit:focus{background:rgba(255,255,255,.06);outline:none}
 .rent-edit.rent-ov{color:#c4a6ff;font-weight:650;border-bottom:1px dotted #c4a6ff;background:rgba(167,139,250,.12)}
 .rent-input{width:76px;background:var(--card);color:var(--ink);border:1px solid var(--gold);border-radius:6px;padding:2px 5px;font:inherit;font-size:13px;text-align:right}
+
+/* Price range filter in the top bar */
+.mkt input.price{width:92px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;text-transform:none;letter-spacing:0}
+.mkt input.price:focus{outline:none;border-color:var(--gold)}
+.mkt input.price.bad{border-color:var(--bad)}
+.price-clear{padding:7px 11px;line-height:1}
+@media(max-width:700px){.top-actions{width:100%}.mkt input.price{width:84px}}

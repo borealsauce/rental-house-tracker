@@ -38,6 +38,17 @@ if(!VOTES||typeof VOTES!=='object'){ // migrate old starred listings to thumbs u
   Object.keys(OLDF).forEach(function(k){if(OLDF[k])VOTES[k]=1});
   save('votes',VOTES)}
 var VFILT='';   // '' all | 'up' liked | 'notdown' not disliked | 'down' disliked
+var PRICE=load('price',{})||{};if(typeof PRICE!=='object'||Array.isArray(PRICE))PRICE={};   // {min:'',max:''} as typed
+function parsePrice(s){ // '' -> null (no limit); '120k', '$120,000', '120000' -> number; junk -> undefined
+  s=String(s==null?'':s).trim().toLowerCase().replace(/[$,\s]/g,'');
+  if(!s)return null;
+  var m=/^(\d*\.?\d+)(k|m)?$/.exec(s);if(!m)return undefined;
+  var v=parseFloat(m[1])*(m[2]==='k'?1e3:m[2]==='m'?1e6:1);return isFinite(v)?v:undefined}
+var PMIN=null,PMAX=null;
+function setPriceLimits(){var a=parsePrice(PRICE.min),b=parsePrice(PRICE.max);PMIN=(a==null||a===undefined)?null:a;PMAX=(b==null||b===undefined)?null:b}
+setPriceLimits();
+function priceActive(){return PMIN!=null||PMAX!=null}
+function priceOK(r){var p=r.p;if(p==null||!isFinite(p))return true;return (PMIN==null||p>=PMIN)&&(PMAX==null||p<=PMAX)}
 
 /* ---- User-entered rents ----
    RENTOV: {listing key (zpid, else Zillow URL): monthly rent}. Stored in localStorage rht.rentOv.
@@ -116,7 +127,9 @@ function payOK(r){ // rows without rent stay visible; NOI<=0 (payback "—") or 
   if(hasOv(r))return true;   // a rent the user just entered stays visible even if payback is over the max
   var pb=payback(r);return pb!=null&&pb<=lim+1e-9}
 function favKey(r){var m=/(\d+)_zpid/.exec(r.u||'');return m?m[1]:(r.u||r.a||'')}
-function voteOf(r){var v=VOTES[favKey(r)];return v===1?1:v===-1?-1:0}
+var ZSAVED={};   // Zillow saved homes (Dec 15, 2026): shown as thumbs up unless he voted on them himself (a cleared vote is stored as 0)
+['35454205','35437050','35425582','33388037','33388499','6033447','942410','898976','1023849','42245969','6218963','5939245','5918682','5914439','5986409'].forEach(function(z){ZSAVED[z]=1});
+function voteOf(r){var k=favKey(r);if(Object.prototype.hasOwnProperty.call(VOTES,k)){var v=VOTES[k];return v===1?1:v===-1?-1:0}return ZSAVED[k]?1:0}
 function voteOK(r){var v=voteOf(r);return VFILT==='up'?v===1:VFILT==='down'?v===-1:VFILT==='notdown'?v!==-1:true}
 function oneRule(r){return (r.r!=null&&r.p)?r.r/r.p*100:null}
 function noi(r){
@@ -218,6 +231,7 @@ function filtered(b){
   if(MARKET)rows=rows.filter(function(r){return b.mk?b.mk(r).indexOf(MARKET)>=0:r.m===MARKET});
   if(VFILT&&!b.chart&&b.cols.indexOf(FAVCOL)>=0)rows=rows.filter(voteOK);
   if(maxpb()&&!b.chart&&b.cols.some(function(c){return c.k==='pb'}))rows=rows.filter(payOK);
+  if(priceActive()&&!b.chart&&b.id!=='rank')rows=rows.filter(priceOK);
   return rows;
 }
 function render(b){
@@ -265,6 +279,14 @@ function bindHead(b,el){
 }
 function chartCounts(){ // move a no-rent listing that got a rent from the tenant count to the stated count
   var moved={};DATA.boxes.norent.forEach(function(r){if(hasOv(r))moved[r.m]=(moved[r.m]||0)+1});
+  if(priceActive()){ // recount distinct listings within the price range (tenant listings first, then Zillow-estimate-only ones)
+    var seen={},cnt={},order=DATA.counts.map(function(c){cnt[c.m]={m:c.m,stated:0,tenant:0,zest:0};return c.m});
+    function add(r,cat){var k=favKey(r);if(seen[k])return;seen[k]=1;if(!priceOK(r))return;if(!cnt[r.m]){cnt[r.m]={m:r.m,stated:0,tenant:0,zest:0};order.push(r.m)}cnt[r.m][cat]++}
+    boxRows('stated').forEach(function(r){add(r,'stated')});
+    boxRows('norent').forEach(function(r){add(r,'tenant')});
+    DATA.boxes.charlotte.forEach(function(r){add(r,r.bas==='Stated'?'stated':'tenant')});
+    DATA.boxes.zest.forEach(function(r){add(r,'zest')});
+    return order.map(function(m){return cnt[m]})}
   return DATA.counts.map(function(c){var n=moved[c.m]||0;return n?{m:c.m,stated:c.stated+n,tenant:Math.max(0,c.tenant-n),zest:c.zest}:c})}
 function renderChart(){
   var el=document.getElementById('box-chart'),rows=chartCounts().filter(function(c){return !MARKET||c.m===MARKET});
@@ -275,7 +297,7 @@ function renderChart(){
    rows.map(function(c){var t=c.stated+c.tenant+c.zest;
     return '<div class="crow"><div>'+esc(c.m)+'</div><div class="bar" title="'+t+'"><span class="s1" style="width:'+(c.stated/mx*100)+'%"></span><span class="s2" style="width:'+(c.tenant/mx*100)+'%"></span><span class="s3" style="width:'+(c.zest/mx*100)+'%"></span></div><div class="n">'+t+'</div></div>'}).join('')+'</div>';
 }
-function updVoteBtns(el,k){[].forEach.call(el.querySelectorAll('button.vote'),function(x){if(x.dataset.vote===k){var on=(VOTES[k]||0)===+x.dataset.v;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)}})}
+function updVoteBtns(el,k){[].forEach.call(el.querySelectorAll('button.vote'),function(x){if(x.dataset.vote===k){var on=(Object.prototype.hasOwnProperty.call(VOTES,k)?(VOTES[k]||0):(ZSAVED[k]?1:0))===+x.dataset.v;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)}})}
 function build(){
   $('boxes').innerHTML=BOXES.map(function(b){
     return '<section class="panel" id="box-'+b.id+'"><div class="panel-head"><h2>'+esc(b.title)+'</h2><span class="shown"></span>'+(b.legend?'<span class="tlegend"></span>':'')+'<span class="spacer"></span>'+
@@ -287,7 +309,7 @@ function build(){
     var btn=ev.target.closest&&ev.target.closest('button.vote');if(!btn)return;
     ev.preventDefault();ev.stopPropagation();
     var k=btn.dataset.vote,v=+btn.dataset.v;
-    if(VOTES[k]===v)delete VOTES[k];else VOTES[k]=v;
+    if(voteOf({u:k})===v){if(ZSAVED[k])VOTES[k]=0;else delete VOTES[k]}else VOTES[k]=v;
     save('votes',VOTES);
     // re-render when a vote filter or a sort on the vote column is active, otherwise just repaint the buttons
     var sortedByVote=BOXES.some(function(b){return S[b.id]&&S[b.id].sorts.some(function(x){return x.k==='fav'})});
@@ -308,6 +330,15 @@ fetch('data/data.json?v='+Date.now()).then(function(r){return r.json()}).then(fu
   var sel=$('market');d.markets.forEach(function(m){var o=document.createElement('option');o.value=m;o.textContent=m;sel.appendChild(o)});
   sel.addEventListener('change',function(){MARKET=sel.value;BOXES.forEach(render)});
   $('voteFilter').addEventListener('change',function(){VFILT=this.value;BOXES.forEach(render)});
+  (function(){ // price range: live filter with short debounce, saved in localStorage rht.price
+    var mn=$('priceMin'),mx=$('priceMax'),t=null;
+    mn.value=PRICE.min||'';mx.value=PRICE.max||'';
+    function apply(){PRICE={min:mn.value.trim(),max:mx.value.trim()};save('price',PRICE);setPriceLimits();
+      mn.classList.toggle('bad',parsePrice(mn.value)===undefined);mx.classList.toggle('bad',parsePrice(mx.value)===undefined);
+      BOXES.forEach(render)}
+    [mn,mx].forEach(function(el){el.addEventListener('input',function(){clearTimeout(t);t=setTimeout(apply,250)})});
+    $('priceClear').addEventListener('click',function(){clearTimeout(t);mn.value='';mx.value='';apply()});
+  })();
   var AS={Vac:'vac',Mgmt:'mgmt',Rep:'rep',Capex:'capex',Ins:'ins',Maxpb:'maxpb'};
   function fillA(){Object.keys(AS).forEach(function(id){var v=A[AS[id]];$('as'+id).value=(v==null)?'':v})}
   fillA();

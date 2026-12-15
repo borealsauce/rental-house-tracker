@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,650;0,9..40,700&amp;family=Instrument+Serif:ital@0;1&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
 </head>
 <body>
   <header class="top">
@@ -23,6 +23,13 @@
       <label class="mkt">Thumbs
         <select id="voteFilter"><option value="">All</option><option value="up">👍 Liked</option><option value="notdown">Not disliked</option><option value="down">👎 Disliked</option></select>
       </label>
+      <label class="mkt">Min price
+        <input type="text" class="price" id="priceMin" inputmode="decimal" autocomplete="off" aria-label="Min price">
+      </label>
+      <label class="mkt">Max price
+        <input type="text" class="price" id="priceMax" inputmode="decimal" autocomplete="off" aria-label="Max price">
+      </label>
+      <button type="button" class="btn price-clear" id="priceClear" aria-label="Clear price range" title="Clear price range">×</button>
       <button type="button" class="btn" id="rentExport">Export rents</button>
       <button type="button" class="btn" id="rentImport">Import rents</button>
       <input type="file" id="rentFile" accept="application/json,.json" hidden>
@@ -44,7 +51,7 @@
 
   <main id="boxes" data-boxdrag></main>
 
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=9"></script>
 <!--SORTABLE-START--><script>
 /* Shared sortable tables (Grok Bot trackers). Click any header: asc/desc toggle with ▲/▼.
    Works on dynamically rendered tables via event delegation. Totals (tfoot, .total/.ft/.tot rows,
