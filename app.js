@@ -29,8 +29,9 @@ var STATE_INS_PREM={AL:2944,GA:2787,IN:2006,LA:4384,MS:3212,MO:2809,NC:2730,OH:1
 var INS_DWELLING=350000;
 /* MARKET_TAX: county effective rate where the user asked for a county rate. Buncombe County, NC 0.57% (Tax Foundation, Property Taxes by State and County, 2026, Table 1, 2024). */
 var MARKET_TAX={'Asheville, NC':0.57};
-var ADEF={vac:6,mgmt:9,rep:7,capex:7,ins:1,maxpb:15}; // maxpb: max payback years; blank/0 = no limit // vacancy/management/repairs/CapEx = % of rent; ins = multiplier
+var ADEF={vac:6,mgmt:10,rep:7,capex:7,ins:1,maxpb:15}; // maxpb: max payback years; blank/0 = no limit // vacancy/management/repairs/CapEx = % of rent; ins = multiplier
 var A=Object.assign({},ADEF,load('assume',{}));
+if(A.mgmt===9&&!load('mgmt10',false)){A.mgmt=10;save('assume',A)} save('mgmt10',true); // Dec 15 2026: management default 9% -> 10%
 var VOTES=load('votes',null);   // {zpid or zillow url: 1 (thumbs up) | -1 (thumbs down)}; replaces rht.favs (stars)
 if(!VOTES||typeof VOTES!=='object'){ // migrate old starred listings to thumbs up
   VOTES={};var OLDF=load('favs',{})||{};
