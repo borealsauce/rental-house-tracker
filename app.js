@@ -38,11 +38,81 @@ if(!VOTES||typeof VOTES!=='object'){ // migrate old starred listings to thumbs u
   save('votes',VOTES)}
 var VFILT='';   // '' all | 'up' liked | 'notdown' not disliked | 'down' disliked
 
+/* ---- User-entered rents ----
+   RENTOV: {listing key (zpid, else Zillow URL): monthly rent}. Stored in localStorage rht.rentOv.
+   Originals are kept on each row as _r0/_y0/_bas0; _src is the box the row came from in data.json. */
+var RENTOV=load('rentOv',{});if(!RENTOV||typeof RENTOV!=='object'||Array.isArray(RENTOV))RENTOV={};
+function saveRentOv(){save('rentOv',RENTOV)}
+function rentKey(r){return favKey(r)}
+function hasOv(r){var k=rentKey(r),v=RENTOV[k];return v!=null&&isFinite(v)&&v>0}
+function grossYield(r){return r.r!=null&&r.p?Math.round(r.r*12/r.p*1000)/10:null}   // same as data.json yield_pct
+function snapshotOrig(){
+  Object.keys(DATA.boxes).forEach(function(bid){DATA.boxes[bid].forEach(function(r){
+    if(!('_r0' in r)){r._r0=r.r==null?null:r.r;r._y0=r.y==null?null:r.y;r._bas0=r.bas;r._src=bid}})})}
+function applyRents(){
+  Object.keys(DATA.boxes).forEach(function(bid){DATA.boxes[bid].forEach(function(r){
+    if(hasOv(r)){r.r=+RENTOV[rentKey(r)];
+      if('y' in r)r.y=grossYield(r);
+      if(r._src==='norent')r.bas='Entered'}
+    else{r.r=r._r0;if('y' in r)r.y=r._y0;if('bas' in r)r.bas=r._bas0}})});
+}
+function boxRows(id){ // no-rent listings that got a rent show in the stated-rent box; cleared ones go back
+  var B=DATA.boxes;
+  if(id==='stated')return B.stated.concat(B.norent.filter(hasOv));
+  if(id==='norent')return B.norent.filter(function(r){return !hasOv(r)});
+  return B[id];
+}
+function rentCell(r){
+  var k=rentKey(r),ov=hasOv(r);
+  var tip=ov?(' title="Listing rent: '+(r._r0==null?'none':money(r._r0))+'"'):'';
+  return '<span class="rent-edit'+(ov?' rent-ov':'')+'" data-rk="'+esc(k)+'" tabindex="0" role="button"'+tip+'>'+(r.r==null?'—':money(r.r))+'</span>';
+}
+function findRow(k){var f=null;Object.keys(DATA.boxes).forEach(function(bid){DATA.boxes[bid].forEach(function(r){if(!f&&rentKey(r)===k)f=r})});return f}
+function parseRent(s){s=String(s||'').replace(/[$,\s]/g,'');if(s==='')return null;var v=parseFloat(s);return isFinite(v)&&v>0?Math.round(v*100)/100:undefined}
+function setRent(k,v){ // v null = clear (revert)
+  var row=findRow(k);
+  if(v==null||(row&&row._r0!=null&&Math.abs(v-row._r0)<0.005))delete RENTOV[k];else RENTOV[k]=v;
+  saveRentOv();applyRents();BOXES.forEach(render)}
+function startEdit(span){
+  if(span.querySelector('input'))return;
+  var k=span.dataset.rk,row=findRow(k),cur=hasOv(row)?+RENTOV[k]:(row&&row.r!=null?row.r:'');
+  var inp=document.createElement('input');inp.type='text';inp.inputMode='decimal';inp.className='rent-input';
+  inp.value=cur===''?'':String(cur);inp.setAttribute('aria-label','Monthly rent');
+  span.textContent='';span.appendChild(inp);inp.focus();inp.select();
+  var done=false;
+  function finish(commit){if(done)return;done=true;
+    if(!commit){BOXES.forEach(render);return}
+    var v=parseRent(inp.value);if(v===undefined){BOXES.forEach(render);return}
+    setRent(k,v)}
+  inp.addEventListener('keydown',function(e){
+    if(e.key==='Enter'){e.preventDefault();finish(true)}
+    else if(e.key==='Escape'){e.preventDefault();finish(false)}
+    e.stopPropagation()});
+  inp.addEventListener('blur',function(){finish(true)});
+  inp.addEventListener('click',function(e){e.stopPropagation()});
+}
+function exportRents(){
+  var out={format:'rental-house-tracker-rents',exported:new Date().toISOString(),rents:{}};
+  Object.keys(RENTOV).forEach(function(k){var row=findRow(k);out.rents[k]={rent:+RENTOV[k],address:row?row.a:'',url:row?row.u:''}});
+  var blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'}),a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download='sfh-tracker-rents.json';document.body.appendChild(a);a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1000)}
+function importRents(file){
+  var rd=new FileReader();rd.onload=function(){try{
+    var j=JSON.parse(rd.result),src=(j&&j.rents&&typeof j.rents==='object')?j.rents:j,n=0;
+    if(!src||typeof src!=='object')throw new Error('bad');
+    Object.keys(src).forEach(function(k){var x=src[k],v=parseRent(typeof x==='object'&&x?x.rent:x);
+      if(v!=null&&v!==undefined){RENTOV[k]=v;n++}});
+    saveRentOv();applyRents();BOXES.forEach(render);
+  }catch(e){alert('Could not read that rents file.')}};
+  rd.readAsText(file)}
+
 function stOf(r){var m=/, ([A-Z]{2})$/.exec(r.m||'');return m?m[1]:''}
 function maxpb(){var v=parseFloat(A.maxpb);return isNaN(v)||v<=0?0:v}
 function payOK(r){ // rows without rent stay visible; NOI<=0 (payback "—") or payback > max are hidden
   var lim=maxpb();if(!lim)return true;
   if(r.r==null||!r.p)return true;
+  if(hasOv(r))return true;   // a rent the user just entered stays visible even if payback is over the max
   var pb=payback(r);return pb!=null&&pb<=lim+1e-9}
 function favKey(r){var m=/(\d+)_zpid/.exec(r.u||'');return m?m[1]:(r.u||r.a||'')}
 function voteOf(r){var v=VOTES[favKey(r)];return v===1?1:v===-1?-1:0}
@@ -79,7 +149,7 @@ var BASE=function(rentLbl,yLbl){return [
  {k:'b',l:'Beds',t:'n',f:dec},
  {k:'ba',l:'Baths',t:'n',f:dec},
  {k:'s',l:'Sq ft',t:'n',f:int},
- {k:'r',l:rentLbl,t:'n',f:money},
+ {k:'r',l:rentLbl,t:'n',f:money,h:rentCell},
  {k:'y',l:yLbl,t:'n',f:pct,c:function(r){return r.y!=null&&r.y>=10?'yhi':''}}].concat(UW,[{k:'d',l:'Days listed',t:'n',f:int}])};
 var withFav=function(cols){return [FAVCOL].concat(cols)};
 var S8COL={k:'s8',l:'Section 8',t:'s',h:function(r){return r.s8==='Yes'||r.s8==='No'?r.s8:''}};
@@ -98,7 +168,7 @@ var AUCTION=withFav([
  {k:'b',l:'Beds',t:'n',f:dec},
  {k:'ba',l:'Baths',t:'n',f:dec},
  {k:'s',l:'Sq ft',t:'n',f:int},
- {k:'r',l:'Est. rent',t:'n',f:money}].concat(UW,[{k:'d',l:'Days listed',t:'n',f:int}]));
+ {k:'r',l:'Est. rent',t:'n',f:money,h:rentCell}].concat(UW,[{k:'d',l:'Days listed',t:'n',f:int}]));
 var RANK=[
  {k:'rank',l:'Rank',t:'n',f:dec},
  {k:'m',l:'Market',t:'s'},
@@ -109,12 +179,12 @@ var RANK=[
  {k:'rent',l:'Rent YoY',t:'n',f:spct,c:function(r){return r.rent>0?'pos':r.rent<0?'neg':''}},
  {k:'links',l:'Zillow search',t:'s',h:function(r){return r.links.map(function(x){return '<a href="'+esc(x[1])+'" target="_blank" rel="noopener">'+esc(x[0])+'</a>'}).join(' · ')},v:function(r){return r.links[0][0]}}];
 var BOXES=[
- {id:'stated',title:'Tenant-occupied houses, stated rent',cols:withS8(withFav(BASE('Rent','Yield'))),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.stated}},
- {id:'norent',title:'Tenant noted, no stated rent',cols:withS8(withFav(BASE('Est. rent','Est. yield'))),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.norent}},
- {id:'charlotte',title:'Charlotte area, verified active',cols:withS8(withFav(BASE('Est. rent','Est. yield'))),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.charlotte}},
- {id:'gso',title:'Greensboro / High Point',cols:withS8(withFav(GSO)),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.gso}},
- {id:'zest',title:'All houses by Zillow rent estimate',cols:withS8(withFav(BASE('Est. rent','Est. yield'))),sort:[{k:'y',d:'desc'}],rows:function(){return DATA.boxes.zest}},
- {id:'auction',title:'Auction & foreclosure houses',cols:withS8(AUCTION),sort:[{k:'ad',d:'asc'},{k:'p',d:'asc'}],rows:function(){return DATA.boxes.auction},legend:true},
+ {id:'stated',title:'Tenant-occupied houses, stated rent',cols:withS8(withFav(BASE('Rent','Yield'))),sort:[{k:'y',d:'desc'}],rows:function(){return boxRows('stated')}},
+ {id:'norent',title:'Tenant noted, no stated rent',cols:withS8(withFav(BASE('Est. rent','Est. yield'))),sort:[{k:'y',d:'desc'}],rows:function(){return boxRows('norent')}},
+ {id:'charlotte',title:'Charlotte area, verified active',cols:withS8(withFav(BASE('Est. rent','Est. yield'))),sort:[{k:'y',d:'desc'}],rows:function(){return boxRows('charlotte')}},
+ {id:'gso',title:'Greensboro / High Point',cols:withS8(withFav(GSO)),sort:[{k:'y',d:'desc'}],rows:function(){return boxRows('gso')}},
+ {id:'zest',title:'All houses by Zillow rent estimate',cols:withS8(withFav(BASE('Est. rent','Est. yield'))),sort:[{k:'y',d:'desc'}],rows:function(){return boxRows('zest')}},
+ {id:'auction',title:'Auction & foreclosure houses',cols:withS8(AUCTION),sort:[{k:'ad',d:'asc'},{k:'p',d:'asc'}],rows:function(){return boxRows('auction')},legend:true},
  {id:'rank',title:'Market ranking: growth & appreciation',cols:RANK,sort:[{k:'rank',d:'asc'}],rows:function(){return DATA.ranking},mk:function(r){return r.fm},nocount:true},
  {id:'chart',title:'Active listings by market',chart:true}
 ];
@@ -192,8 +262,11 @@ function bindHead(b,el){
       var o=st.order.slice(),i=o.indexOf(from),j=o.indexOf(key);if(i<0||j<0)return;o.splice(i,1);o.splice(j,0,from);st.order=o;save('ord.'+b.id,o);render(b)});
   });
 }
+function chartCounts(){ // move a no-rent listing that got a rent from the tenant count to the stated count
+  var moved={};DATA.boxes.norent.forEach(function(r){if(hasOv(r))moved[r.m]=(moved[r.m]||0)+1});
+  return DATA.counts.map(function(c){var n=moved[c.m]||0;return n?{m:c.m,stated:c.stated+n,tenant:Math.max(0,c.tenant-n),zest:c.zest}:c})}
 function renderChart(){
-  var el=document.getElementById('box-chart'),rows=DATA.counts.filter(function(c){return !MARKET||c.m===MARKET});
+  var el=document.getElementById('box-chart'),rows=chartCounts().filter(function(c){return !MARKET||c.m===MARKET});
   var mx=Math.max.apply(null,rows.map(function(c){return c.stated+c.tenant+c.zest}).concat([1]));
   var tot=rows.reduce(function(a,c){return a+c.stated+c.tenant+c.zest},0);
   el.querySelector('.shown').textContent=tot+' houses';
@@ -208,6 +281,8 @@ function build(){
       (b.chart?'':'<span class="sortbar"></span><button type="button" class="btn clr" data-noboxdrag>Clear sorts</button>')+'</div>'+
       (b.chart?'<div class="chartbody"></div>':'<div class="tw"><table data-nosort data-noreorder><thead></thead><tbody></tbody></table></div>')+'</section>'}).join('');
   $('boxes').addEventListener('click',function(ev){
+    var rc=ev.target.closest&&ev.target.closest('.rent-edit');
+    if(rc){ev.preventDefault();ev.stopPropagation();startEdit(rc);return}
     var btn=ev.target.closest&&ev.target.closest('button.vote');if(!btn)return;
     ev.preventDefault();ev.stopPropagation();
     var k=btn.dataset.vote,v=+btn.dataset.v;
@@ -217,6 +292,9 @@ function build(){
     var sortedByVote=BOXES.some(function(b){return S[b.id]&&S[b.id].sorts.some(function(x){return x.k==='fav'})});
     if(VFILT||sortedByVote)BOXES.forEach(render);else updVoteBtns(document,k);
   });
+  $('boxes').addEventListener('keydown',function(ev){
+    var rc=ev.target.classList&&ev.target.classList.contains('rent-edit')?ev.target:null;
+    if(rc&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();startEdit(rc)}});
   BOXES.forEach(function(b){init(b);
     var c=document.querySelector('#box-'+b.id+' .clr');
     if(c)c.addEventListener('click',function(){S[b.id].sorts=[];save('sorts.'+b.id,[]);render(b)})});
@@ -224,6 +302,7 @@ function build(){
 }
 fetch('data/data.json?v='+Date.now()).then(function(r){return r.json()}).then(function(d){
   DATA=d;
+  snapshotOrig();applyRents();
   $('asof').textContent='Updated '+new Date(d.asof+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
   var sel=$('market');d.markets.forEach(function(m){var o=document.createElement('option');o.value=m;o.textContent=m;sel.appendChild(o)});
   sel.addEventListener('change',function(){MARKET=sel.value;BOXES.forEach(render)});
@@ -236,6 +315,9 @@ fetch('data/data.json?v='+Date.now()).then(function(r){return r.json()}).then(fu
     if(this.value.trim()===''){if(AS[id]!=='maxpb')return;A.maxpb='';save('assume',A);BOXES.forEach(render);return}
     if(isNaN(v)||v<0)return;A[AS[id]]=v;save('assume',A);BOXES.forEach(render)})});
   $('asReset').addEventListener('click',function(){A=Object.assign({},ADEF);save('assume',A);fillA();BOXES.forEach(render)});
+  $('rentExport').addEventListener('click',exportRents);
+  $('rentImport').addEventListener('click',function(){$('rentFile').click()});
+  $('rentFile').addEventListener('change',function(){if(this.files&&this.files[0])importRents(this.files[0]);this.value=''});
   $('resetLayout').addEventListener('click',function(){
     if(window.boxdragReset)try{window.boxdragReset()}catch(e){}
     BOXES.forEach(function(b){if(b.chart)return;['w.','ord.'].forEach(function(p){try{localStorage.removeItem(LSP+p+b.id)}catch(e){}});init(b);S[b.id].widths={};S[b.id].order=b.cols.map(function(c){return c.k})});

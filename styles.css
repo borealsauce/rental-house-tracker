@@ -61,3 +61,9 @@ button.vote.down.on{filter:drop-shadow(0 0 3px rgba(196,92,74,.9))}
 .tlegend b{color:var(--gold-2);font-weight:650}
 .ty{display:inline-block;min-width:34px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--gold-2);font-size:11px;font-weight:650;letter-spacing:.04em;text-align:center}
 .ty-AUC{border-color:#c6a35a}.ty-REO{border-color:#5b86b0;color:#9cc0e4}.ty-SS,.ty-TS{border-color:#c45c4a;color:#e59a8c}.ty-PF{border-color:#d29a3a}.ty-FC{border-color:#3f9d6d;color:#8fd3b0}
+
+/* User-entered rent: light violet with a dotted underline; tooltip shows the listing rent */
+.rent-edit{cursor:text;display:inline-block;min-width:3.2em;padding:0 3px;border-radius:4px;border-bottom:1px dashed rgba(155,149,136,.45)}
+.rent-edit:hover,.rent-edit:focus{background:rgba(255,255,255,.06);outline:none}
+.rent-edit.rent-ov{color:#c4a6ff;font-weight:650;border-bottom:1px dotted #c4a6ff;background:rgba(167,139,250,.12)}
+.rent-input{width:76px;background:var(--card);color:var(--ink);border:1px solid var(--gold);border-radius:6px;padding:2px 5px;font:inherit;font-size:13px;text-align:right}
