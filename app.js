@@ -117,7 +117,7 @@ var S={}; // per-box state
 function init(b){
   if(b.chart)return;
   S[b.id]={sorts:load('sorts.'+b.id,b.sort),widths:load('w.'+b.id,{}),order:load('ord.'+b.id,null)};
-  if(S[b.id].widths.fav&&S[b.id].widths.fav<60){S[b.id].widths.fav=68;save('w.'+b.id,S[b.id].widths)}   // old star column width -> fits both thumbs
+  if(S[b.id].widths.fav&&S[b.id].widths.fav<72){S[b.id].widths.fav=76;save('w.'+b.id,S[b.id].widths)}   // old star column width -> fits both thumbs
   var keys=b.cols.map(function(c){return c.k}), o=S[b.id].order;
   // Keep a saved column order, but slot any newly added columns in at their default position.
   if(o&&o.length){o=o.filter(function(k){return keys.indexOf(k)>=0});
@@ -176,7 +176,7 @@ function bindHead(b,el){
       save('sorts.'+b.id,st.sorts);render(b)});
     th.querySelector('.col-resizer').addEventListener('pointerdown',function(ev){
       ev.preventDefault();ev.stopPropagation();var sx=ev.clientX,sw=th.getBoundingClientRect().width;
-      var mv=function(e){var w=Math.max(key==='fav'?60:50,Math.round(sw+e.clientX-sx));st.widths[key]=w;th.style.width=th.style.minWidth=th.style.maxWidth=w+'px'};
+      var mv=function(e){var w=Math.max(key==='fav'?72:50,Math.round(sw+e.clientX-sx));st.widths[key]=w;th.style.width=th.style.minWidth=th.style.maxWidth=w+'px'};
       var up=function(){window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);save('w.'+b.id,st.widths);render(b)};
       window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up)});
     th.querySelector('.th-label').addEventListener('dragstart',function(e){
