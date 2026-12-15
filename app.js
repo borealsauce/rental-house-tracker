@@ -11,7 +11,47 @@ function pct(v){return v==null?'—':v.toFixed(1)+'%'}
 function spct(v){return v==null?'—':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(1)+'%'}
 function dec(v){return v==null?'—':String(v)}
 
-var DATA=null, MARKET='';
+var DATA=null, MARKET='', COMPS=null;   // COMPS: data/comps.json (Zillow rental comps + ZHVI 5-yr appreciation)
+function compKey(r){var m=/(\d+)_zpid/.exec(r.u||'');return m?m[1]:(r.u||r.a||'')}
+function compOf(r){return COMPS&&COMPS.houses?COMPS.houses[compKey(r)]||null:null}
+function cf(field){return function(r){var c=compOf(r);return c&&c[field]!=null?c[field]:null}}
+function rankAppr(r,field){ // ranking row; Greensboro-High Point = mean of the two cities' ZHVI figures
+  if(!COMPS||!COMPS.appr)return null;
+  var ms=r.fm||[r.m],v=ms.map(function(m){return COMPS.appr[m]?COMPS.appr[m][field]:null}).filter(function(x){return x!=null});
+  return v.length?Math.round(v.reduce(function(a,b){return a+b},0)/v.length*100)/100:null}
+function rankMkt(r,field){
+  if(!COMPS||!COMPS.markets)return null;
+  var ms=r.fm||[r.m],v=ms.map(function(m){return COMPS.markets[m]?COMPS.markets[m][field]:null}).filter(function(x){return x!=null});
+  return v.length?Math.round(v.reduce(function(a,b){return a+b},0)/v.length*10)/10:null}
+var OPEN={};   // expanded comp lists by house key
+var CSORT={};  // inner comp-table sort by house key
+function compsCell(r){var c=compOf(r),k=compKey(r);if(!c||(c.n==null&&!(c.lease&&c.lease.length)))return '\u2014';
+  var n=c.n!=null?c.n:c.lease.length;
+  return '<button type="button" class="comps-btn'+(OPEN[k]?' open':'')+'" data-ck="'+esc(k)+'" aria-expanded="'+(!!OPEN[k])+'">'+(OPEN[k]?'\u25be ':'\u25b8 ')+n+'</button>'}
+var CD_ACT=[['a','Address','s'],['rent','Rent','n'],['b','Beds','n'],['ba','Baths','n'],['s','Sq ft','n'],['mi','Miles','n'],['days','Days on Zillow','n'],['ct','Contacts','n']];
+var CD_LEASE=[['a','Address','s'],['b','Beds','n'],['ba','Baths','n'],['mi','Miles','n'],['listed','Listed for rent','s'],['removed','Pulled','s'],['days','Days to lease','n']];
+function cdTable(hk,id,cols,list){
+  var st=CSORT[hk+'|'+id];
+  var rows=list.slice();
+  if(st){var col=cols.filter(function(c){return c[0]===st.k})[0];
+    rows.sort(function(x,y){var a=x[st.k],z=y[st.k],an=a==null||a==='',zn=z==null||z==='';if(an&&zn)return 0;if(an)return 1;if(zn)return -1;
+      var d=col[2]==='n'?a-z:String(a).localeCompare(String(z),undefined,{numeric:true});return st.d==='asc'?d:-d})}
+  var th=cols.map(function(c){var ar=st&&st.k===c[0]?'<span class="srt">'+(st.d==='asc'?'\u25b2':'\u25bc')+'</span>':'';
+    return '<th class="cd-sort'+(c[2]==='n'?' num':'')+'" data-hk="'+esc(hk)+'|'+id+'" data-k="'+c[0]+'">'+esc(c[1])+ar+'</th>'}).join('');
+  var tb=rows.map(function(x){return '<tr>'+cols.map(function(c){var v=x[c[0]],t;
+    if(c[0]==='a')t='<a href="'+esc(x.u)+'" target="_blank" rel="noopener">'+esc(v)+'</a>';
+    else if(c[0]==='rent')t=money(v);
+    else if(c[0]==='s')t=int(v);
+    else t=(v==null||v==='')?'\u2014':esc(v);
+    return '<td'+(c[2]==='n'?' class="num"':'')+'>'+t+'</td>'}).join('')+'</tr>'}).join('');
+  return '<div class="cd-wrap"><table class="cd-table" data-nosort data-noreorder><thead><tr>'+th+'</tr></thead><tbody>'+(tb||'<tr><td colspan="'+cols.length+'" class="empty">\u2014</td></tr>')+'</tbody></table></div>'}
+function compDetail(r,ncol){
+  var k=compKey(r),c=compOf(r)||{};
+  var h='<tr class="comp-detail"><td colspan="'+ncol+'">';
+  if(c.comps)h+=cdTable(k,'a',CD_ACT,c.comps);
+  if(c.lease&&c.lease.length)h+=cdTable(k,'l',CD_LEASE,c.lease);
+  return h+'</td></tr>'}
+
 
 /* ---- Underwriting constants (sources in comments only) ----
    STATE_TAX: effective property tax rate on owner-occupied housing, 2024 (% of home value).
@@ -164,7 +204,14 @@ var BASE=function(rentLbl,yLbl){return [
  {k:'ba',l:'Baths',t:'n',f:dec},
  {k:'s',l:'Sq ft',t:'n',f:int},
  {k:'r',l:rentLbl,t:'n',f:money,h:rentCell},
- {k:'y',l:yLbl,t:'n',f:pct,c:function(r){return r.y!=null&&r.y>=10?'yhi':''}}].concat(UW,[{k:'d',l:'Days listed',t:'n',f:int}])};
+ {k:'y',l:yLbl,t:'n',f:pct,c:function(r){return r.y!=null&&r.y>=10?'yhi':''}}].concat(UW,[{k:'d',l:'Days listed',t:'n',f:int}]).concat(COMPCOLS)};
+var COMPCOLS=[
+ {k:'cn',l:'Comps',t:'n',v:cf('n'),h:compsCell},
+ {k:'cr',l:'Comp median rent',t:'n',f:money,v:cf('cr')},
+ {k:'cd',l:'Median days on Zillow',t:'n',f:dec,v:cf('cd')},
+ {k:'cc',l:'Median contacts',t:'n',f:dec,v:cf('cc')},
+ {k:'cl',l:'Median days to lease',t:'n',f:dec,v:cf('cl')},
+ {k:'ap',l:'5-yr appr %/yr',t:'n',f:spct,v:cf('ap'),c:function(r){var v=cf('ap')(r);return v>0?'pos':v<0?'neg':''}}];
 var withFav=function(cols){return [FAVCOL].concat(cols)};
 var S8COL={k:'s8',l:'Section 8',t:'s',h:function(r){return r.s8==='Yes'||r.s8==='No'?r.s8:''}};
 // Section 8 goes right after the Tenant column when a table has one, otherwise at the end.
@@ -182,7 +229,7 @@ var AUCTION=withFav([
  {k:'b',l:'Beds',t:'n',f:dec},
  {k:'ba',l:'Baths',t:'n',f:dec},
  {k:'s',l:'Sq ft',t:'n',f:int},
- {k:'r',l:'Est. rent',t:'n',f:money,h:rentCell}].concat(UW,[{k:'d',l:'Days listed',t:'n',f:int}]));
+ {k:'r',l:'Est. rent',t:'n',f:money,h:rentCell}].concat(UW,[{k:'d',l:'Days listed',t:'n',f:int}])).concat(COMPCOLS);
 var RANK=[
  {k:'rank',l:'Rank',t:'n',f:dec},
  {k:'m',l:'Market',t:'s'},
@@ -191,6 +238,10 @@ var RANK=[
  {k:'f1',l:'FHFA 1-yr',t:'n',f:spct,c:function(r){return r.f1>0?'pos':r.f1<0?'neg':''}},
  {k:'f5',l:'FHFA 5-yr',t:'n',f:spct,c:function(r){return r.f5>0?'pos':r.f5<0?'neg':''}},
  {k:'rent',l:'Rent YoY',t:'n',f:spct,c:function(r){return r.rent>0?'pos':r.rent<0?'neg':''}},
+ {k:'z5',l:'ZHVI 5-yr',t:'n',f:spct,v:function(r){return rankAppr(r,'total')},c:function(r){var v=rankAppr(r,'total');return v>0?'pos':v<0?'neg':''}},
+ {k:'zc',l:'ZHVI 5-yr %/yr',t:'n',f:spct,v:function(r){return rankAppr(r,'cagr')},c:function(r){var v=rankAppr(r,'cagr');return v>0?'pos':v<0?'neg':''}},
+ {k:'rmd',l:'Median days on Zillow (rentals)',t:'n',f:dec,v:function(r){return rankMkt(r,'md')}},
+ {k:'rmc',l:'Median contacts (rentals)',t:'n',f:dec,v:function(r){return rankMkt(r,'mc')}},
  {k:'links',l:'Zillow search',t:'s',h:function(r){return r.links.map(function(x){return '<a href="'+esc(x[1])+'" target="_blank" rel="noopener">'+esc(x[0])+'</a>'}).join(' · ')},v:function(r){return r.links[0][0]}}];
 var BOXES=[
  {id:'stated',title:'Tenant-occupied houses, stated rent',cols:withS8(withFav(BASE('Rent','Yield'))),sort:[{k:'y',d:'desc'}],rows:function(){return boxRows('stated')}},
@@ -246,10 +297,12 @@ function render(b){
     var ar=i>=0?'<span class="srt">'+(st.sorts[i].d==='asc'?'▲':'▼')+(st.sorts.length>1?(i+1):'')+'</span>':'';
     var w=st.widths[c.k],sty=w?' style="width:'+w+'px;min-width:'+w+'px;max-width:'+w+'px"':'';
     return '<th data-k="'+c.k+'" class="'+(c.t==='n'?'num ':'')+(c.k==='fav'?'favcol':'')+'"'+sty+' title="Click to sort · Shift-click to add a sort · drag to move"><span class="th-label" draggable="true">'+esc(c.l)+'</span>'+ar+'<span class="col-resizer"></span></th>'}).join('');
-  var tb=rows.map(function(r){return '<tr>'+cs.map(function(c){
+  var tb=rows.map(function(r){var row='<tr>'+cs.map(function(c){
     var v=cmpv(c,r),h=c.h?c.h(r):esc(c.f?c.f(v):(v==null||v===''?'—':v)),cls=[c.t==='n'?'num':'',c.c?c.c(r):''].filter(Boolean).join(' ');
     var w=st.widths[c.k],sty=w?' style="max-width:'+w+'px"':'';
-    return '<td'+(cls||c.k==='fav'?' class="'+(cls+(c.k==='fav'?(cls?' ':'')+'favcol':''))+'"':'')+sty+'>'+h+'</td>'}).join('')+'</tr>'}).join('');
+    return '<td'+(cls||c.k==='fav'?' class="'+(cls+(c.k==='fav'?(cls?' ':'')+'favcol':''))+'"':'')+sty+'>'+h+'</td>'}).join('')+'</tr>';
+    if(b.id!=='rank'&&OPEN[compKey(r)])row+=compDetail(r,cs.length);
+    return row}).join('');
   el.querySelector('thead').innerHTML='<tr>'+th+'</tr>';
   el.querySelector('tbody').innerHTML=tb||'<tr><td colspan="'+cs.length+'" class="empty">No rows</td></tr>';
   bindHead(b,el);
@@ -304,6 +357,11 @@ function build(){
       (b.chart?'':'<span class="sortbar"></span><button type="button" class="btn clr" data-noboxdrag>Clear sorts</button>')+'</div>'+
       (b.chart?'<div class="chartbody"></div>':'<div class="tw"><table data-nosort data-noreorder><thead></thead><tbody></tbody></table></div>')+'</section>'}).join('');
   $('boxes').addEventListener('click',function(ev){
+    var cb=ev.target.closest&&ev.target.closest('.comps-btn');
+    if(cb){ev.preventDefault();ev.stopPropagation();var ck=cb.dataset.ck;if(OPEN[ck])delete OPEN[ck];else OPEN[ck]=1;BOXES.forEach(render);return}
+    var chh=ev.target.closest&&ev.target.closest('th.cd-sort');
+    if(chh){ev.preventDefault();ev.stopPropagation();var hk=chh.dataset.hk,col=chh.dataset.k,cur=CSORT[hk];
+      CSORT[hk]={k:col,d:cur&&cur.k===col&&cur.d==='asc'?'desc':(cur&&cur.k===col?'asc':(chh.classList.contains('num')?'desc':'asc'))};BOXES.forEach(render);return}
     var rc=ev.target.closest&&ev.target.closest('.rent-edit');
     if(rc){ev.preventDefault();ev.stopPropagation();startEdit(rc);return}
     var btn=ev.target.closest&&ev.target.closest('button.vote');if(!btn)return;
@@ -323,7 +381,9 @@ function build(){
     if(c)c.addEventListener('click',function(){S[b.id].sorts=[];save('sorts.'+b.id,[]);render(b)})});
   BOXES.forEach(render);
 }
-fetch('data/data.json?v='+Date.now()).then(function(r){return r.json()}).then(function(d){
+Promise.all([fetch('data/data.json?v='+Date.now()).then(function(r){return r.json()}),
+  fetch('data/comps.json?v='+Date.now()).then(function(r){return r.ok?r.json():null}).catch(function(){return null})]).then(function(dd){
+  var d=dd[0];COMPS=dd[1];
   DATA=d;
   snapshotOrig();applyRents();
   $('asof').textContent='Updated '+new Date(d.asof+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
