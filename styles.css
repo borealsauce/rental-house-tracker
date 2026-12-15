@@ -81,3 +81,7 @@ tr.comp-detail>td{padding:6px 8px;background:rgba(127,127,127,.06);max-width:non
 .cd-table{width:auto;border:1px solid var(--line);border-radius:6px}
 .cd-table th{cursor:pointer;font-size:12px;position:static}
 .cd-table th,.cd-table td{padding:4px 8px}
+
+/* Listing-agent replies (Dec 15, 2026): teal = figure gathered from the listing agent, not the listing */
+.agent,td.agent{color:#2dd4bf;font-weight:650}
+.rent-edit.agent{color:#2dd4bf;font-weight:650;border-bottom:1px dotted #2dd4bf;background:rgba(45,212,191,.10)}

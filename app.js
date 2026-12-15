@@ -98,6 +98,17 @@ function saveRentOv(){save('rentOv',RENTOV)}
 function rentKey(r){return favKey(r)}
 function hasOv(r){var k=rentKey(r),v=RENTOV[k];return v!=null&&isFinite(v)&&v>0}
 function grossYield(r){return r.r!=null&&r.p?Math.round(r.r*12/r.p*1000)/10:null}   // same as data.json yield_pct
+/* ---- Listing-agent replies (Dec 15, 2026) ----
+   AGENT: data/agent_replies.json {replies:{zpid:{agent,date,r,s8,lease,ten,cx,rp,hr,st}}}. Figures from agents show in teal. */
+var AGENT={};
+function agentOf(r){var k=compKey(r);return AGENT&&AGENT[k]?AGENT[k]:null}
+function agentHasRent(r){var a=agentOf(r);return !!(a&&a.r!=null&&a.r>0)}
+function applyAgent(){
+  Object.keys(DATA.boxes).forEach(function(bid){DATA.boxes[bid].forEach(function(r){
+    var a=agentOf(r);if(!a)return;
+    if(agentHasRent(r)){r.r=+a.r;if('y' in r)r.y=grossYield(r);if(r._src==='norent'&&'bas' in r)r.bas='Agent'}
+    if(a.s8==='Yes'||a.s8==='No')r.s8=a.s8;
+  })})}
 function snapshotOrig(){
   Object.keys(DATA.boxes).forEach(function(bid){DATA.boxes[bid].forEach(function(r){
     if(!('_r0' in r)){r._r0=r.r==null?null:r.r;r._y0=r.y==null?null:r.y;r._bas0=r.bas;r._src=bid}})})}
@@ -106,18 +117,20 @@ function applyRents(){
     if(hasOv(r)){r.r=+RENTOV[rentKey(r)];
       if('y' in r)r.y=grossYield(r);
       if(r._src==='norent')r.bas='Entered'}
+    else if(agentHasRent(r)){r.r=+agentOf(r).r;if('y' in r)r.y=grossYield(r);if(r._src==='norent'&&'bas' in r)r.bas='Agent'}
     else{r.r=r._r0;if('y' in r)r.y=r._y0;if('bas' in r)r.bas=r._bas0}})});
 }
 function boxRows(id){ // no-rent listings that got a rent show in the stated-rent box; cleared ones go back
   var B=DATA.boxes;
-  if(id==='stated')return B.stated.concat(B.norent.filter(hasOv));
-  if(id==='norent')return B.norent.filter(function(r){return !hasOv(r)});
+  function placed(r){return hasOv(r)||agentHasRent(r)}
+  if(id==='stated')return B.stated.concat(B.norent.filter(placed));
+  if(id==='norent')return B.norent.filter(function(r){return !placed(r)});
   return B[id];
 }
 function rentCell(r){
-  var k=rentKey(r),ov=hasOv(r);
-  var tip=ov?(' title="Listing rent: '+(r._r0==null?'none':money(r._r0))+'"'):'';
-  return '<span class="rent-edit'+(ov?' rent-ov':'')+'" data-rk="'+esc(k)+'" tabindex="0" role="button"'+tip+'>'+(r.r==null?'—':money(r.r))+'</span>';
+  var k=rentKey(r),ov=hasOv(r),ag=!ov&&agentHasRent(r);
+  var tip=ov?(' title="Listing rent: '+(r._r0==null?'none':money(r._r0))+'"'):ag?(' title="'+esc(agentOf(r).agent||'')+'"'):'';
+  return '<span class="rent-edit'+(ov?' rent-ov':'')+(ag?' agent':'')+'" data-rk="'+esc(k)+'" tabindex="0" role="button"'+tip+'>'+(r.r==null?'—':money(r.r))+'</span>';
 }
 function findRow(k){var f=null;Object.keys(DATA.boxes).forEach(function(bid){DATA.boxes[bid].forEach(function(r){if(!f&&rentKey(r)===k)f=r})});return f}
 function parseRent(s){s=String(s||'').replace(/[$,\s]/g,'');if(s==='')return null;var v=parseFloat(s);return isFinite(v)&&v>0?Math.round(v*100)/100:undefined}
@@ -165,6 +178,7 @@ function payOK(r){ // rows without rent stay visible; NOI<=0 (payback "—") or 
   var lim=maxpb();if(!lim)return true;
   if(r.r==null||!r.p)return true;
   if(hasOv(r))return true;   // a rent the user just entered stays visible even if payback is over the max
+  if(agentHasRent(r)&&r._r0==null)return true;   // a no-rent listing whose rent came from the listing agent stays visible too
   var pb=payback(r);return pb!=null&&pb<=lim+1e-9}
 function favKey(r){var m=/(\d+)_zpid/.exec(r.u||'');return m?m[1]:(r.u||r.a||'')}
 var ZSAVED={};   // Zillow saved homes (Dec 15, 2026): shown as thumbs up unless he voted on them himself (a cleared vote is stored as 0)
@@ -185,6 +199,7 @@ function payback(r){var n=noi(r);return n==null||n<=0?null:r.p/n}
 function pct2(v){return v==null?'—':v.toFixed(2)+'%'}
 function dec1(v){return v==null?'—':v.toFixed(1)}
 
+var AGENTCALC={y:1,one:1,noi:1,cap:1,pb:1,bas:1};
 var FAVCOL={k:'fav',l:'👍👎',t:'n',v:function(r){return voteOf(r)},
   h:function(r){var v=voteOf(r),k=esc(favKey(r));
     return '<span class="votes"><button type="button" class="vote up'+(v===1?' on':'')+'" data-vote="'+k+'" data-v="1" aria-pressed="'+(v===1)+'" aria-label="Thumbs up" title="Thumbs up">👍</button>'+
@@ -213,9 +228,15 @@ var COMPCOLS=[
  {k:'cl',l:'Median days to lease',t:'n',f:dec,v:cf('cl')},
  {k:'ap',l:'5-yr appr %/yr',t:'n',f:spct,v:cf('ap'),c:function(r){var v=cf('ap')(r);return v>0?'pos':v<0?'neg':''}}];
 var withFav=function(cols){return [FAVCOL].concat(cols)};
-var S8COL={k:'s8',l:'Section 8',t:'s',h:function(r){return r.s8==='Yes'||r.s8==='No'?r.s8:''}};
+function agentTip(r){var a=agentOf(r);return a?' title="'+esc((a.agent||'')+(a.date?', '+a.date:''))+'"':''}
+function agentCell(f){return function(r){var a=agentOf(r),v=a&&a[f]!=null?String(a[f]):'';return v?'<span class="agent"'+agentTip(r)+'>'+esc(v)+'</span>':''}}
+function agentVal(f){return function(r){var a=agentOf(r);return a&&a[f]!=null&&a[f]!==''?a[f]:null}}
+var S8COL={k:'s8',l:'Section 8',t:'s',h:function(r){var v=r.s8==='Yes'||r.s8==='No'?r.s8:'';var a=agentOf(r);
+  return v&&a&&(a.s8==='Yes'||a.s8==='No')?'<span class="agent"'+agentTip(r)+'>'+v+'</span>':v}};
+var AGENTCOLS=[['lease','Lease end'],['ten','Tenancy'],['cx','CapEx done'],['rp','Repairs needed'],['hr','HVAC / roof age'],['st','Structural']].map(function(x){
+  return {k:'ag_'+x[0],l:x[1],t:'s',h:agentCell(x[0]),v:agentVal(x[0])}});
 // Section 8 goes right after the Tenant column when a table has one, otherwise at the end.
-var withS8=function(cols){var i=cols.findIndex(function(c){return c.k==='t'});var o=cols.slice();o.splice(i>=0?i+1:o.length,0,S8COL);return o};
+var withS8=function(cols){var i=cols.findIndex(function(c){return c.k==='t'});var o=cols.slice();o.splice(i>=0?i+1:o.length,0,S8COL);var j=o.indexOf(S8COL);o.splice.apply(o,[j+1,0].concat(AGENTCOLS));return o};
 var GSO=BASE('Rent','Yield').concat([{k:'bas',l:'Rent basis',t:'s'},{k:'t',l:'Tenant',t:'s'}]);
 var TYPES=[['AUC','auction'],['TS','trustee sale'],['SS','sheriff sale'],['REO','bank-owned'],['PF','pre-foreclosure'],['FC','foreclosure, other']];
 var TYPEMEAN={};TYPES.forEach(function(t){TYPEMEAN[t[0]]=t[1]});
@@ -298,7 +319,8 @@ function render(b){
     var w=st.widths[c.k],sty=w?' style="width:'+w+'px;min-width:'+w+'px;max-width:'+w+'px"':'';
     return '<th data-k="'+c.k+'" class="'+(c.t==='n'?'num ':'')+(c.k==='fav'?'favcol':'')+'"'+sty+' title="Click to sort · Shift-click to add a sort · drag to move"><span class="th-label" draggable="true">'+esc(c.l)+'</span>'+ar+'<span class="col-resizer"></span></th>'}).join('');
   var tb=rows.map(function(r){var row='<tr>'+cs.map(function(c){
-    var v=cmpv(c,r),h=c.h?c.h(r):esc(c.f?c.f(v):(v==null||v===''?'—':v)),cls=[c.t==='n'?'num':'',c.c?c.c(r):''].filter(Boolean).join(' ');
+    var v=cmpv(c,r),h=c.h?c.h(r):esc(c.f?c.f(v):(v==null||v===''?'—':v)),cls=[c.t==='n'?'num':'',c.c?c.c(r):''];
+    if(AGENTCALC[c.k]&&v!=null&&agentHasRent(r)&&r._r0==null&&!hasOv(r))cls.push('agent');cls=cls.filter(Boolean).join(' ');
     var w=st.widths[c.k],sty=w?' style="max-width:'+w+'px"':'';
     return '<td'+(cls||c.k==='fav'?' class="'+(cls+(c.k==='fav'?(cls?' ':'')+'favcol':''))+'"':'')+sty+'>'+h+'</td>'}).join('')+'</tr>';
     if(b.id!=='rank'&&OPEN[compKey(r)])row+=compDetail(r,cs.length);
@@ -382,10 +404,11 @@ function build(){
   BOXES.forEach(render);
 }
 Promise.all([fetch('data/data.json?v='+Date.now()).then(function(r){return r.json()}),
-  fetch('data/comps.json?v='+Date.now()).then(function(r){return r.ok?r.json():null}).catch(function(){return null})]).then(function(dd){
-  var d=dd[0];COMPS=dd[1];
+  fetch('data/comps.json?v='+Date.now()).then(function(r){return r.ok?r.json():null}).catch(function(){return null}),
+  fetch('data/agent_replies.json?v='+Date.now()).then(function(r){return r.ok?r.json():null}).catch(function(){return null})]).then(function(dd){
+  var d=dd[0];COMPS=dd[1];AGENT=(dd[2]&&dd[2].replies)||{};
   DATA=d;
-  snapshotOrig();applyRents();
+  snapshotOrig();applyAgent();applyRents();
   $('asof').textContent='Updated '+new Date(d.asof+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
   var sel=$('market');d.markets.forEach(function(m){var o=document.createElement('option');o.value=m;o.textContent=m;sel.appendChild(o)});
   sel.addEventListener('change',function(){MARKET=sel.value;BOXES.forEach(render)});
