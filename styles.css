@@ -85,3 +85,22 @@ tr.comp-detail>td{padding:6px 8px;background:rgba(127,127,127,.06);max-width:non
 /* Listing-agent replies (Dec 15, 2026): teal = figure gathered from the listing agent, not the listing */
 .agent,td.agent{color:#2dd4bf;font-weight:650}
 .rent-edit.agent{color:#2dd4bf;font-weight:650;border-bottom:1px dotted #2dd4bf;background:rgba(45,212,191,.10)}
+
+/* Search box (Dec 15, 2026) */
+.searchbox{display:flex;align-items:center;gap:8px;position:relative}
+.searchbox input#q{width:300px;max-width:60vw;background:var(--card);color:var(--ink);border:2px solid var(--gold);border-radius:10px;padding:9px 36px 9px 12px;font:inherit;font-size:15px}
+.searchbox input#q:focus{outline:none;border-color:var(--gold-2);box-shadow:0 0 0 3px rgba(198,163,90,.25)}
+.searchbox input#q::-webkit-search-cancel-button{display:none}
+.searchbox .q-clear{position:absolute;left:270px;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--muted);font-size:20px;line-height:1;cursor:pointer;padding:2px 6px;visibility:hidden}
+.searchbox .q-clear:hover{color:var(--gold-2)}
+.searchbox .q-count{color:var(--gold-2);font-size:13px;white-space:nowrap;min-width:64px}
+@media(max-width:700px){.searchbox{width:100%}.searchbox input#q{width:100%;max-width:none;flex:1}.searchbox .q-clear{left:auto;right:78px}}
+
+/* Click-to-edit cells (Dec 15, 2026): user edits in #4c2fb0 on #f1ecfb; agent replies stay teal */
+td.ef{cursor:text}
+td.ef:hover{box-shadow:inset 0 0 0 1px rgba(198,163,90,.35)}
+td.uedit,td.uedit .agent,td.uedit .rent-edit,td.uedit .rent-edit.agent,td.uedit .rent-edit.rent-ov,td.uedit a,td.uedit .ty{color:#4c2fb0!important;background:#f1ecfb!important;font-weight:650}
+td.uedit .rent-edit{border-bottom-color:#4c2fb0}
+td.ef-editing{overflow:visible;padding:4px 6px}
+.ef-input{font:inherit;font-size:13px;color:#1c2320;background:#fff;border:1px solid #4c2fb0;border-radius:4px;padding:2px 4px;max-width:100%;box-sizing:border-box}
+select.ef-select{width:auto}
