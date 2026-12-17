@@ -174,12 +174,11 @@ function importRents(file){
 
 function stOf(r){var m=/, ([A-Z]{2})$/.exec(r.m||'');return m?m[1]:''}
 function maxpb(){var v=parseFloat(A.maxpb);return isNaN(v)||v<=0?0:v}
-function payOK(r){ // rows without rent stay visible; NOI<=0 (payback "—") or payback > max are hidden
+function payOK(b,r){ // no rent data stays visible; the Payback (yrs) cell above the max is hidden, including a rent the user typed or an agent gave
   var lim=maxpb();if(!lim)return true;
-  if(r.r==null||!r.p)return true;
-  if(hasOv(r))return true;   // a rent the user just entered stays visible even if payback is over the max
-  if(agentHasRent(r)&&r._r0==null)return true;   // a no-rent listing whose rent came from the listing agent stays visible too
-  var pb=payback(r);return pb!=null&&pb<=lim+1e-9}
+  var col=colOf(b,'pb'),pb=col?cmpv(col,r):payback(r); // same number the cell shows, so a click-to-edit on Payback counts
+  if(pb==null)return r.r==null||!r.p; // "—" with rent (NOI<=0, or the cell cleared) is hidden; "—" with no rent stays
+  return parseFloat(dec1(pb))<=lim+1e-9}
 function favKey(r){var m=/(\d+)_zpid/.exec(r.u||'');return m?m[1]:(r.u||r.a||'')}
 var ZSAVED={};   // Zillow saved homes (Dec 15, 2026): shown as thumbs up unless he voted on them himself (a cleared vote is stored as 0)
 ['35454205','35437050','35425582','33388037','33388499','6033447','942410','898976','1023849','42245969','6218963','5939245','5918682','5914439','5986409'].forEach(function(z){ZSAVED[z]=1});
@@ -460,7 +459,7 @@ function filtered(b){
   var rows=b.rows();
   if(MARKET)rows=rows.filter(function(r){return b.mk?b.mk(r).indexOf(MARKET)>=0:r.m===MARKET});
   if(VFILT&&!b.chart&&b.cols.indexOf(FAVCOL)>=0)rows=rows.filter(voteOK);
-  if(maxpb()&&!b.chart&&b.cols.some(function(c){return c.k==='pb'}))rows=rows.filter(payOK);
+  if(maxpb()&&!b.chart&&b.cols.some(function(c){return c.k==='pb'}))rows=rows.filter(function(r){return payOK(b,r)});
   if(priceActive()&&!b.chart&&b.id!=='rank')rows=rows.filter(priceOK);
   if(QTOKS.length&&!b.chart)rows=rows.filter(function(r){return qOK(b,r)});
   return rows;
