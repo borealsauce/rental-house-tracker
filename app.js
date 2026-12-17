@@ -69,7 +69,7 @@ var STATE_INS_PREM={AL:2944,GA:2787,IN:2006,LA:4384,MS:3212,MO:2809,NC:2730,OH:1
 var INS_DWELLING=350000;
 /* MARKET_TAX: county effective rate where the user asked for a county rate. Buncombe County, NC 0.57% (Tax Foundation, Property Taxes by State and County, 2026, Table 1, 2024). */
 var MARKET_TAX={'Asheville, NC':0.57};
-var ADEF={vac:6,mgmt:10,rep:7,capex:7,ins:1,maxpb:15}; // maxpb: max payback years; blank/0 = no limit // vacancy/management/repairs/CapEx = % of rent; ins = multiplier
+var ADEF={vac:6,mgmt:10,rep:7,capex:7,place:1,stay:2,ins:1,maxpb:15}; // maxpb: max payback years; blank/0 = no limit // vacancy/management/repairs/CapEx = % of rent; ins = multiplier
 var A=Object.assign({},ADEF,load('assume',{}));
 if(A.mgmt===9&&!load('mgmt10',false)){A.mgmt=10;save('assume',A)} save('mgmt10',true); // Dec 15 2026: management default 9% -> 10%
 var VOTES=load('votes',null);   // {zpid or zillow url: 1 (thumbs up) | -1 (thumbs down)}; replaces rht.favs (stars)
@@ -111,14 +111,14 @@ function applyAgent(){
   })})}
 function snapshotOrig(){
   Object.keys(DATA.boxes).forEach(function(bid){DATA.boxes[bid].forEach(function(r){
-    if(!('_r0' in r)){r._r0=r.r==null?null:r.r;r._y0=r.y==null?null:r.y;r._bas0=r.bas;r._src=bid}})})}
+    if(!('_r0' in r)){r._r0=r.r==null?null:r.r;r._y0=r.y==null?null:r.y;r._bas0=r.bas;r._est0=r.est?1:0;r._src=bid}})})}
 function applyRents(){
   Object.keys(DATA.boxes).forEach(function(bid){DATA.boxes[bid].forEach(function(r){
-    if(hasOv(r)){r.r=+RENTOV[rentKey(r)];
+    if(hasOv(r)){r.r=+RENTOV[rentKey(r)];r.est=0;
       if('y' in r)r.y=grossYield(r);
       if(r._src==='norent')r.bas='Entered'}
-    else if(agentHasRent(r)){r.r=+agentOf(r).r;if('y' in r)r.y=grossYield(r);if(r._src==='norent'&&'bas' in r)r.bas='Agent'}
-    else{r.r=r._r0;if('y' in r)r.y=r._y0;if('bas' in r)r.bas=r._bas0}})});
+    else if(agentHasRent(r)){r.r=+agentOf(r).r;r.est=0;if('y' in r)r.y=grossYield(r);if(r._src==='norent'&&'bas' in r)r.bas='Agent'}
+    else{r.r=r._r0;r.est=r._est0?1:0;if('y' in r)r.y=r._y0;if('bas' in r)r.bas=r._bas0}})});
 }
 function boxRows(id){ // no-rent listings that got a rent show in the stated-rent box; cleared ones go back
   var B=DATA.boxes;
@@ -128,9 +128,10 @@ function boxRows(id){ // no-rent listings that got a rent show in the stated-ren
   return B[id];
 }
 function rentCell(r){
-  var k=rentKey(r),ov=hasOv(r),ag=!ov&&agentHasRent(r);
-  var tip=ov?(' title="Listing rent: '+(r._r0==null?'none':money(r._r0))+'"'):ag?(' title="'+esc(agentOf(r).agent||'')+'"'):'';
-  return '<span class="rent-edit'+(ov?' rent-ov':'')+(ag?' agent':'')+'" data-rk="'+esc(k)+'" tabindex="0" role="button"'+tip+'>'+(r.r==null?'—':money(r.r))+'</span>';
+  var k=rentKey(r),ov=hasOv(r),ag=!ov&&agentHasRent(r),est=!ov&&!ag&&!!r.est&&r.r!=null;
+  var baseLbl=r._est0?'Estimated rent: ':'Listing rent: ';
+  var tip=ov?(' title="'+baseLbl+(r._r0==null?'none':money(r._r0))+'"'):ag?(' title="'+esc(agentOf(r).agent||'')+'"'):est?' title="Estimated rent (click to override)"':'';
+  return '<span class="rent-edit'+(ov?' rent-ov':'')+(ag?' agent':'')+(est?' est-rent':'')+'" data-rk="'+esc(k)+'" tabindex="0" role="button"'+tip+'>'+(r.r==null?'—':money(r.r))+'</span>';
 }
 function findRow(k){var f=null;Object.keys(DATA.boxes).forEach(function(bid){DATA.boxes[bid].forEach(function(r){if(!f&&rentKey(r)===k)f=r})});return f}
 function parseRent(s){s=String(s||'').replace(/[$,\s]/g,'');if(s==='')return null;var v=parseFloat(s);return isFinite(v)&&v>0?Math.round(v*100)/100:undefined}
@@ -181,7 +182,7 @@ function payOK(b,r){ // no rent data stays visible; the Payback (yrs) cell above
   return parseFloat(dec1(pb))<=lim+1e-9}
 function favKey(r){var m=/(\d+)_zpid/.exec(r.u||'');return m?m[1]:(r.u||r.a||'')}
 var ZSAVED={};   // Zillow saved homes (Dec 15, 2026): shown as thumbs up unless he voted on them himself (a cleared vote is stored as 0)
-['35454205','35437050','35425582','33388037','33388499','6033447','942410','898976','1023849','42245969','6218963','5939245','5918682','5914439','5986409'].forEach(function(z){ZSAVED[z]=1});
+["33553081","35454205","35437050","35425582","33388037","33388499","6033447","942410","898976","1023849","42245969","6218963","5939245","5918682","5914439","5986409","33334264","33334265","33334356","33334588","33334053","33334022","33334514","33334483","33334516","33551886","33550074","33549542","35481813","35459452","33390380","5947309","14965558","1024060","42219830"].forEach(function(z){ZSAVED[z]=1});
 function voteOf(r){var k=favKey(r);if(Object.prototype.hasOwnProperty.call(VOTES,k)){var v=VOTES[k];return v===1?1:v===-1?-1:0}return ZSAVED[k]?1:0}
 function voteOK(r){var v=voteOf(r);return VFILT==='up'?v===1:VFILT==='down'?v===-1:VFILT==='notdown'?v!==-1:true}
 function oneRule(r){return (r.r!=null&&r.p)?r.r/r.p*100:null}
@@ -189,9 +190,10 @@ function noi(r){
   if(r.r==null||!r.p)return null;
   var g=r.r*12, st=stOf(r);
   var ops=g*(A.vac+A.mgmt+A.rep+A.capex)/100;
+  var leasing=(A.place>0&&A.stay>0)?(r.r*A.place/A.stay):0;
   var tax=r.p*(MARKET_TAX[r.m]!=null?MARKET_TAX[r.m]:(STATE_TAX[st]||0))/100;
   var ins=r.p*(STATE_INS_PREM[st]||0)/INS_DWELLING*A.ins;
-  return g-ops-tax-ins;
+  return g-ops-leasing-tax-ins;
 }
 function capRate(r){var n=noi(r);return n==null?null:n/r.p*100}
 function payback(r){var n=noi(r);return n==null||n<=0?null:r.p/n}
@@ -594,7 +596,7 @@ Promise.all([fetch('data/data.json?v='+Date.now()).then(function(r){return r.jso
     [mn,mx].forEach(function(el){el.addEventListener('input',function(){clearTimeout(t);t=setTimeout(apply,250)})});
     $('priceClear').addEventListener('click',function(){clearTimeout(t);mn.value='';mx.value='';apply()});
   })();
-  var AS={Vac:'vac',Mgmt:'mgmt',Rep:'rep',Capex:'capex',Ins:'ins',Maxpb:'maxpb'};
+  var AS={Vac:'vac',Mgmt:'mgmt',Rep:'rep',Capex:'capex',Place:'place',Stay:'stay',Ins:'ins',Maxpb:'maxpb'};
   function fillA(){Object.keys(AS).forEach(function(id){var v=A[AS[id]];$('as'+id).value=(v==null)?'':v})}
   fillA();
   Object.keys(AS).forEach(function(id){$('as'+id).addEventListener('input',function(){
