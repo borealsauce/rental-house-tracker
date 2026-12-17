@@ -382,7 +382,7 @@ var EFA=null;
 function efStart(td){
   if(EFA)efFinish(true);
   var b=boxOf(td),tr=td.closest('tr'),r=rowOf(b,tr.dataset.lk),f=td.dataset.k;
-  if(!b||!r||!f)return;
+  if(!b||!r||!f||EF_SKIP[f])return;
   var raw=efText(b,r,f);
   EFA={td:td,b:b,r:r,f:f,done:false};
   var inp;
@@ -414,14 +414,14 @@ function efFinish(saveIt){
   if(a.f==='s8'&&val===''&&before===''&&!userEdited(a.b,a.r,'s8')){BOXES.forEach(render);return}
   efStore(a.b,a.r,a.f,val);
 }
-var EF_SKIP={fav:1,cn:1,links:1};
+var EF_SKIP={fav:1,cn:1,links:1,a:1}; // address is a Zillow link, not an editor
 function decorate(b,el){
   [].forEach.call(el.querySelectorAll('tbody > tr[data-lk]'),function(tr){
     var r=rowOf(b,tr.dataset.lk);if(!r)return;
     [].forEach.call(tr.children,function(td){
       var f=td.dataset.k;if(!f||EF_SKIP[f])return;
       td.classList.add('ef');
-      if(userEdited(b,r,f)){td.classList.add('uedit');td.classList.remove('agent')}
+      if(userEdited(b,r,f)&&f!=='r'){td.classList.add('uedit');td.classList.remove('agent')}
     });
   });
 }
@@ -555,6 +555,7 @@ function build(){
     if(VFILT||sortedByVote)BOXES.forEach(render);else updVoteBtns(document,k);
   });
   $('boxes').addEventListener('click',function(ev){
+    if(ev.target.closest&&ev.target.closest('td[data-k="a"]'))return;   // address opens its Zillow link; never edit
     var td=ev.target.closest&&ev.target.closest('td.ef');
     if(!td||td.classList.contains('ef-editing'))return;
     if((ev.metaKey||ev.ctrlKey)&&ev.target.closest('a'))return;   // Ctrl/Cmd-click still opens the listing link
