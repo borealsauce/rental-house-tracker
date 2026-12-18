@@ -135,9 +135,8 @@ function rentCell(r){
 }
 function findRow(k){var f=null;Object.keys(DATA.boxes).forEach(function(bid){DATA.boxes[bid].forEach(function(r){if(!f&&rentKey(r)===k)f=r})});return f}
 function parseRent(s){s=String(s||'').replace(/[$,\s]/g,'');if(s==='')return null;var v=parseFloat(s);return isFinite(v)&&v>0?Math.round(v*100)/100:undefined}
-function setRent(k,v){ // v null = clear (revert)
-  var row=findRow(k);
-  if(v==null||(row&&row._r0!=null&&Math.abs(v-row._r0)<0.005))delete RENTOV[k];else RENTOV[k]=v;
+function setRent(k,v){ // v null = clear (revert). A submitted figure is kept even when it equals the listing rent, so the cell shows as confirmed.
+  if(v==null||!(typeof v==='number'&&isFinite(v)&&v>0))delete RENTOV[k];else RENTOV[k]=v;
   saveRentOv();applyFieldEdits();BOXES.forEach(render)}
 function startEdit(span){
   if(span.querySelector('input'))return;
@@ -145,13 +144,14 @@ function startEdit(span){
   var inp=document.createElement('input');inp.type='text';inp.inputMode='decimal';inp.className='rent-input';
   inp.value=cur===''?'':String(cur);inp.setAttribute('aria-label','Monthly rent');
   span.textContent='';span.appendChild(inp);inp.focus();inp.select();
-  var done=false;
+  var done=false,dirty=false,explicit=false;
   function finish(commit){if(done)return;done=true;
-    if(!commit){BOXES.forEach(render);return}
+    if(!commit||(!dirty&&!explicit)){BOXES.forEach(render);return}
     var v=parseRent(inp.value);if(v===undefined){BOXES.forEach(render);return}
     setRent(k,v)}
+  inp.addEventListener('input',function(){dirty=true});
   inp.addEventListener('keydown',function(e){
-    if(e.key==='Enter'){e.preventDefault();finish(true)}
+    if(e.key==='Enter'){e.preventDefault();explicit=true;finish(true)}
     else if(e.key==='Escape'){e.preventDefault();finish(false)}
     e.stopPropagation()});
   inp.addEventListener('blur',function(){finish(true)});
@@ -368,7 +368,7 @@ function efText(b,r,f){ // raw value put in the editor
 function efStore(b,r,f,val){
   var k=r._k||lkOf(r);
   val=String(val).trim();
-  if(f==='r'){var n=val===''?null:parseRent(val);if(n===undefined)return;setRent(rentKey(r),n);return}
+  if(f==='r'){var n=val===''?null:parseRent(val);if(n===undefined){BOXES.forEach(render);return}setRent(rentKey(r),n);return}
   var o=FE[k]||{};
   o[f]=val;FE[k]=o;saveFE();applyFieldEdits();BOXES.forEach(render)}
 function efRevert(b,r,f){
@@ -385,7 +385,7 @@ function efStart(td){
   var b=boxOf(td),tr=td.closest('tr'),r=rowOf(b,tr.dataset.lk),f=td.dataset.k;
   if(!b||!r||!f||EF_SKIP[f])return;
   var raw=efText(b,r,f);
-  EFA={td:td,b:b,r:r,f:f,done:false};
+  EFA={td:td,b:b,r:r,f:f,done:false,dirty:false,explicit:false};
   var inp;
   if(f==='s8'){
     inp=document.createElement('select');inp.className='ef-input ef-select';
@@ -398,8 +398,9 @@ function efStart(td){
   inp.setAttribute('aria-label',(colOf(b,f)||{}).l||f);
   td.innerHTML='';td.appendChild(inp);td.classList.add('ef-editing');
   inp.focus();if(inp.select)try{inp.select()}catch(e){}
+  inp.addEventListener('input',function(){if(EFA&&EFA.td===td)EFA.dirty=true});
   inp.addEventListener('keydown',function(ev){ev.stopPropagation();
-    if(ev.key==='Enter'){ev.preventDefault();efFinish(true)}
+    if(ev.key==='Enter'){ev.preventDefault();if(EFA&&EFA.td===td)EFA.explicit=true;efFinish(true)}
     else if(ev.key==='Escape'){ev.preventDefault();efFinish(false)}});
   if(f==='s8')inp.addEventListener('change',function(){efFinish(true)});
   inp.addEventListener('blur',function(){if(EFA&&EFA.td===td)efFinish(true)});
@@ -410,8 +411,11 @@ function efFinish(saveIt){
   var a=EFA;if(!a||a.done)return;a.done=true;EFA=null;
   var inp=a.td.querySelector('.ef-input'),val=inp?inp.value:'';
   if(!saveIt){BOXES.forEach(render);return}
-  var before=efText(a.b,a.r,a.f);
-  if(String(val).trim()===String(before).trim()){BOXES.forEach(render);return}
+  var before=efText(a.b,a.r,a.f),same=String(val).trim()===String(before).trim();
+  // Price and rent: Enter, or blur after the user typed, confirms the figure even when it
+  // matches the number already shown. Clicking away without a change does not. Other fields
+  // still ignore an unchanged value.
+  if(same&&!((a.f==='p'||a.f==='r')&&(a.dirty||a.explicit))){BOXES.forEach(render);return}
   if(a.f==='s8'&&val===''&&before===''&&!userEdited(a.b,a.r,'s8')){BOXES.forEach(render);return}
   efStore(a.b,a.r,a.f,val);
 }
@@ -422,7 +426,7 @@ function decorate(b,el){
     [].forEach.call(tr.children,function(td){
       var f=td.dataset.k;if(!f||EF_SKIP[f])return;
       td.classList.add('ef');
-      if(userEdited(b,r,f)&&f!=='r'){td.classList.add('uedit');td.classList.remove('agent')}
+      if(userEdited(b,r,f)&&f!=='r'){td.classList.add(f==='p'?'price-ov':'uedit');td.classList.remove('agent')}
     });
   });
 }

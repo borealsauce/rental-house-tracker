@@ -96,13 +96,16 @@ tr.comp-detail>td{padding:6px 8px;background:rgba(127,127,127,.06);max-width:non
 .searchbox .q-count{color:var(--gold-2);font-size:13px;white-space:nowrap;min-width:64px}
 @media(max-width:700px){.searchbox{width:100%}.searchbox input#q{width:100%;max-width:none;flex:1}.searchbox .q-clear{left:auto;right:78px}}
 
-/* Click-to-edit cells (Dec 15, 2026): user edits in #4c2fb0 on #f1ecfb.
-   Typed rents stay plain violet (.rent-ov). Agent replies stay teal. */
+/* Click-to-edit cells: other fields use #4c2fb0 on #f1ecfb.
+   Confirmed price (.price-ov) and typed rent (.rent-ov) are plain violet #c4a6ff, no chip.
+   Agent replies stay teal. Estimated rents stay amber. */
 td.ef{cursor:text}
 td.ef:hover{box-shadow:inset 0 0 0 1px rgba(198,163,90,.35)}
 td.uedit,td.uedit .agent,td.uedit .rent-edit:not(.rent-ov),td.uedit .rent-edit.agent,td.uedit a,td.uedit .ty{color:#4c2fb0!important;background:#f1ecfb!important;font-weight:650}
 td.uedit .rent-edit:not(.rent-ov){border-bottom-color:#4c2fb0}
 td.uedit:has(.rent-edit.rent-ov),td.uedit .rent-edit.rent-ov,td.uedit .rent-edit.rent-ov:hover,td.uedit .rent-edit.rent-ov:focus{color:#c4a6ff!important;background:transparent!important;border:none!important;box-shadow:none!important;outline:none!important}
+td.price-ov{color:#c4a6ff!important;font-weight:650}
+td.uedit.price-ov,td.uedit.price-ov:hover,td.uedit.price-ov:focus{color:#c4a6ff!important;background:transparent!important;border:none!important;box-shadow:none!important;outline:none!important}
 td.ef-editing{overflow:visible;padding:4px 6px}
 .ef-input{font:inherit;font-size:13px;color:#1c2320;background:#fff;border:1px solid #4c2fb0;border-radius:4px;padding:2px 4px;max-width:100%;box-sizing:border-box}
 select.ef-select{width:auto}
